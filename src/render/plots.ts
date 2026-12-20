@@ -141,15 +141,21 @@ export class PlotRenderer {
     ctx.fillText(`${panel.title} (${panel.unit})`, x + 8 * dpr, y + 16 * dpr);
 
     let legendX = x + 118 * dpr;
+    let legendY = y + 16 * dpr;
     panel.series.forEach((series) => {
+      const width = ctx.measureText(series.label).width + 10 * dpr;
+      if (legendX + width > x + w - 8 * dpr) {
+        legendX = x + 8 * dpr;
+        legendY += 12 * dpr;
+      }
       ctx.fillStyle = series.color;
-      ctx.fillText(series.label, legendX, y + 16 * dpr);
-      legendX += ctx.measureText(series.label).width + 10 * dpr;
+      ctx.fillText(series.label, legendX, legendY);
+      legendX += width;
     });
 
     const padL = 46 * dpr;
     const padR = 10 * dpr;
-    const padT = 24 * dpr;
+    const padT = (legendY > y + 16 * dpr ? 40 : 24) * dpr;
     const padB = 16 * dpr;
     const plotX = x + padL;
     const plotY = y + padT;

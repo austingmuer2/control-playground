@@ -1,0 +1,157 @@
+import { readFile } from "node:fs/promises";
+import { analyzeCadFile } from "../cad/analyze";
+import type { CadAnalysis, CadAnalyzeResult, MassOverrideSpec } from "../cad/types";
+import { advisorFromCad, cadToPlant } from "../analysis/airframe";
+import { sweepFailureEnvelope } from "../analysis/envelope";
+import { buildVerdict, type DesignVerdict } from "../analysis/verdict";
+import { runDesignCheck } from "../advisor";
+import { DEFAULT_GAINS } from "../control/gains";
+import { DEFAULT_LQR_WEIGHTS } from "../control/lqr";
+import { DEFAULT_MPC_WEIGHTS } from "../control/mpc";
+import { DEFAULT_FAULTS } from "../sim/faults";
+import { DEFAULT_PARAMS } from "../sim/params";
+import { serializeConfig, defaultConfig } from "../ui/urlConfig";
+
+export interface EngineFlags {
+  specPath?: string;
+  markdown?: boolean;
+  cadPath?: string;
+  units?: "mm" | "cm" | "m" | "in";
+  frame?: "z-up" | "y-up";
+  baseUrl?: string;
+  envelope?: boolean;
+}
+
+export async function loadSpec(path: string | undefined): Promise<MassOverrideSpec | undefined> {
+  if (!path) return undefined;
+  const raw = await readFile(path, "utf8");
+  return JSON.parse(raw) as MassOverrideSpec;
+}
+
+export async function analyzeCadPath(path: string, flags: EngineFlags): Promise<CadAnalyzeResult> {
+  const spec = await loadSpec(flags.specPath);
+  return analyzeCadFile(async (file) => new Uint8Array(await readFile(file)), path, {
+    spec,
+    units: flags.units,
+    frame: flags.frame,
+  });
+}
+
+export async function runStress(flags: EngineFlags) {
+  if (flags.cadPath) {
+    const cad = await requireCad(flags.cadPath, flags);
+    return { cad, report: runDesignCheck(advisorFromCad(cad)) };
+  }
+  const spec = await loadSpec(flags.specPath);
+  const params = {
+    ...DEFAULT_PARAMS,
+    mass: spec?.totalMassKg ?? DEFAULT_PARAMS.mass,
+    maxThrustPerRotor: spec?.maxThrustPerMotorN ? spec.maxThrustPerMotorN * 2 : DEFAULT_PARAMS.maxThrustPerRotor,
+    motorTau: spec?.escTauS ?? DEFAULT_PARAMS.motorTau,
+  };
+  return {
+    cad: null,
+    report: runDesignCheck({
+      params,
+      gains: DEFAULT_GAINS,
+      lqr: DEFAULT_LQR_WEIGHTS,
+      mpc: DEFAULT_MPC_WEIGHTS,
+      faults: DEFAULT_FAULTS,
+    }),
+  };
+}
+
+export async function runEnvelope(flags: EngineFlags) {
+  const cad = flags.cadPath ? await requireCad(flags.cadPath, flags) : null;
+  const plant = cad ? cadToPlant(cad) : DEFAULT_PARAMS;
+  return { cad, envelope: sweepFailureEnvelope(plant) };
+}
+
+export async function runSuggest(flags: EngineFlags) {
+  const cad = flags.cadPath ? await requireCad(flags.cadPath, flags) : syntheticCad();
+  const verdict = buildVerdict(cad, { includeEnvelope: flags.envelope ?? false, includeStress: true });
+  return { cad, verdict };
+}
+
+export async function runReplayUrl(flags: EngineFlags) {
+  const { cad, verdict } = await runSuggest({ ...flags, envelope: false });
+  const url = buildReplayUrl(verdict, flags.baseUrl ?? "http://localhost:5173/");
+  return { cad, verdict, url };
+}
+
+export function buildReplayUrl(verdict: DesignVerdict, baseUrl: string): string {
+  const cfg = defaultConfig();
+  cfg.mode = "replay";
+  cfg.vehicle = "custom";
+  cfg.params = { ...verdict.plant };
+  cfg.gains = advisorFromCad(syntheticFromVerdict(verdict)).gains;
+  const query = serializeConfig(cfg);
+  const extra = new URLSearchParams();
+  extra.set("verdict", verdict.verdict);
+  extra.set("layout", verdict.layout);
+  extra.set("twr", verdict.hoverTwr.toFixed(3));
+  extra.set("summary", verdict.summary);
+  const root = baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`;
+  return `${root}?${query}&${extra.toString()}`;
+}
+
+export function toMarkdown(title: string, payload: unknown): string {
+  return `# ${title}\n\n\`\`\`json\n${JSON.stringify(payload, null, 2)}\n\`\`\`\n`;
+}
+
+async function requireCad(path: string, flags: EngineFlags): Promise<CadAnalysis> {
+  const result = await analyzeCadPath(path, flags);
+  if (!result.ok) {
+    const hint = result.hint ? ` ${result.hint}` : "";
+    throw new Error(`${result.error}${hint}`);
+  }
+  return result;
+}
+
+function syntheticCad(): CadAnalysis {
+  return {
+    ok: true,
+    source: "default-trainer",
+    format: "stl",
+    unitsDetected: "m",
+    unitsSource: "explicit",
+    frame: "z-up",
+    layout: "quadrotor",
+    layoutEvidence: ["default trainer plant"],
+    parts: [],
+    assembly: {
+      massKg: DEFAULT_PARAMS.mass,
+      volumeM3: 0.001,
+      centroid: { x: 0, y: 0, z: 0 },
+      inertiaCg: [
+        [DEFAULT_PARAMS.inertia, 0, 0],
+        [0, DEFAULT_PARAMS.inertia, 0],
+        [0, 0, DEFAULT_PARAMS.inertia],
+      ],
+      boundingBox: { min: { x: -0.17, y: -0.17, z: -0.04 }, max: { x: 0.17, y: 0.17, z: 0.04 } },
+      uniformDensity: false,
+      densityKgM3: null,
+    },
+    rotors: [
+      { name: "motor1", position: { x: 0.17, y: 0.17, z: 0 }, spin: 1 },
+      { name: "motor2", position: { x: -0.17, y: 0.17, z: 0 }, spin: -1 },
+      { name: "motor3", position: { x: -0.17, y: -0.17, z: 0 }, spin: 1 },
+      { name: "motor4", position: { x: 0.17, y: -0.17, z: 0 }, spin: -1 },
+    ],
+    propulsion: {
+      maxThrustPerMotorN: DEFAULT_PARAMS.maxThrustPerRotor,
+      propDiameterM: 0.254,
+      escTauS: DEFAULT_PARAMS.motorTau,
+      pusherMaxThrustN: 12,
+      wingCLMax: 1.2,
+    },
+    warnings: [],
+  };
+}
+
+function syntheticFromVerdict(verdict: DesignVerdict): CadAnalysis {
+  const cad = syntheticCad();
+  cad.assembly.massKg = verdict.plant.mass;
+  cad.layout = verdict.layout;
+  return cad;
+}

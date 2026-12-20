@@ -2,15 +2,18 @@
 
 ## Purpose & scope
 
-Control Playground is a Live Control-Loop & Fault Playground: a browser lab for watching feedback controllers fly a vehicle. v2 adds a parametric aircraft builder, live design-chokepoint diagnostics, a deterministic PID / LQR / MPC Arena, fault injection, challenge presets, and shareable scenario URLs.
+Control Playground is an AI-first aircraft design-validation tool. v3 adds a STEP/mesh CAD analyzer, 3D allocation and VTOL checks, a headless failure-envelope sweeper, a JSON CLI, a stdio MCP server, and a simplified `?mode=replay` viewer on top of the v2.1 PID / LQR / MPC Arena.
 
 Out of scope: private flight code, auto-merging, and unapproved public deploys.
 
 ## Repo layout
 
+- `src/cad/` — STEP (`occt-import-js`), STL, OBJ, GLB, mass properties, layout detection
+- `src/analysis/` — chokepoints, 3D allocation, VTOL, envelope, verdict
+- `src/cli/` — `control-playground` JSON CLI
+- `src/mcp/` — `control-playground-mcp` stdio server
 - `src/sim/` — planar plant, RK4, wind, actuators, sensors, faults, lockstep Arena runner, vehicle/scenario presets
 - `src/control/` — cascaded PID, attitude-priority mixer, DARE LQR/LQI, constrained MPC, QP solver
-- `src/analysis/` — live design-chokepoint diagnostics
 - `src/advisor/` — headless Stress Suite, diagnosis, and suggested fixes
 - `src/metrics/` — signed-projection and per-axis step-response tracker
 - `src/math/` — dense linear algebra and seeded PRNG
@@ -18,8 +21,10 @@ Out of scope: private flight code, auto-merging, and unapproved public deploys.
 - `src/ui/` — controls, formatting, URL config serialization
 - `src/main.ts` — app bootstrap
 - `tests/` — Vitest unit tests
+- `fixtures/cad/` — STEP fixtures
+- `SKILL.md` / `llms.txt` — agent handoff kit
 - `index.html` — browser entry
-- `.github/workflows/ci.yml` — typecheck, lint, test, and build
+- `.github/workflows/ci.yml` — typecheck, lint, test, web build, CLI/MCP build
 
 ## Commands
 
@@ -30,6 +35,31 @@ npm run typecheck
 npm run lint
 npm test
 npm run build
+npm run build:cli
+npx control-playground analyze-cad fixtures/cad/cube-10mm.step
+```
+
+## Agent handoff
+
+1. Read `SKILL.md`.
+2. If the CAD file is `.ipt`, return the Inventor STEP export steps.
+3. Run `analyze-cad`, then `stress-suite`, `failure-envelope`, `suggest-changes`, and `replay-url`.
+4. Give the user the JSON verdict and the `?mode=replay` link.
+
+### OpenAI Codex
+
+```bash
+npm ci && npm run build:cli
+codex
+```
+
+Point Codex at `SKILL.md` and the CAD path. Optional MCP: `node dist/mcp-server.js`.
+
+### Claude Code
+
+```bash
+npm ci && npm run build:cli
+claude mcp add control-playground -- node dist/mcp-server.js
 ```
 
 ## Permanent workflow rules

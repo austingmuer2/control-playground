@@ -47,7 +47,7 @@ let paused = false;
 let speed: SpeedMultiplier = 1;
 let accumulator = 0;
 let lastFrame = performance.now();
-let mode: ArenaMode = loaded.mode;
+let mode: ArenaMode = loaded.mode === "solo" ? "solo" : "arena";
 let config: PlaygroundConfig = loaded;
 const history: PlaygroundConfig[] = [];
 let lastScore: string | null = null;
@@ -170,6 +170,8 @@ const panel = new ControlPanel(uiRoot, {
   onMode: (next) => {
     mode = next;
     config.mode = next;
+    document.body.classList.remove("replay-mode");
+    document.body.classList.add("sandbox-open");
     applyConfig(config);
     arena.resetTrail();
     plotBuffer.clear();
@@ -270,13 +272,13 @@ const panel = new ControlPanel(uiRoot, {
     const previous = history.pop();
     if (!previous) return;
     config = previous;
-    mode = config.mode;
+    mode = config.mode === "solo" ? "solo" : "arena";
     arenaSim.resetEpisode();
     applyConfig(config);
     panel.setVehicle(config.params);
     panel.setFaults(config.faults);
     panel.setGains(config.gains);
-    panel.setMode(config.mode);
+    panel.setMode(config.mode === "solo" ? "solo" : "arena");
     panel.setEnabled(config.enabled);
     panel.setUndoEnabled(history.length > 0);
     arena.resetTrail();
@@ -296,8 +298,49 @@ const panel = new ControlPanel(uiRoot, {
 panel.setVehicle(config.params);
 panel.setFaults(config.faults);
 panel.setGains(config.gains);
-panel.setMode(config.mode);
+panel.setMode(config.mode === "solo" ? "solo" : "arena");
 panel.setEnabled(config.enabled);
+applyReplayChrome(config);
+
+function applyReplayChrome(cfg: PlaygroundConfig): void {
+  const replay = cfg.mode === "replay";
+  document.body.classList.toggle("replay-mode", replay);
+  const banner = document.getElementById("verdict-banner");
+  if (banner) {
+    banner.hidden = !replay;
+    banner.classList.remove("pass", "warn", "fail");
+    if (cfg.verdict === "pass" || cfg.verdict === "warn" || cfg.verdict === "fail") {
+      banner.classList.add(cfg.verdict);
+    }
+  }
+  const title = document.getElementById("verdict-title");
+  const summary = document.getElementById("verdict-summary");
+  const layout = document.getElementById("verdict-layout");
+  const twr = document.getElementById("verdict-twr");
+  const grade = document.getElementById("verdict-grade");
+  if (title) title.textContent = replay ? `${(cfg.verdict ?? "replay").toUpperCase()} · ${cfg.layout ?? "airframe"}` : "Awaiting analysis";
+  if (summary) summary.textContent = cfg.summary ?? "Replay view hides the manual sandbox so a generated link stays readable.";
+  if (layout) layout.textContent = cfg.layout ?? "—";
+  if (twr) twr.textContent = cfg.twr !== undefined ? `${cfg.twr.toFixed(2)}×` : "—";
+  if (grade) grade.textContent = cfg.verdict ?? "—";
+}
+
+document.getElementById("btn-toggle-sandbox")?.addEventListener("click", () => {
+  if (!document.body.classList.contains("replay-mode")) {
+    document.body.classList.add("replay-mode");
+    document.body.classList.add("sandbox-open");
+    const banner = document.getElementById("verdict-banner");
+    if (banner) banner.hidden = false;
+    return;
+  }
+  document.body.classList.toggle("sandbox-open");
+});
+document.getElementById("btn-toggle-replay")?.addEventListener("click", () => {
+  document.body.classList.add("replay-mode");
+  document.body.classList.remove("sandbox-open");
+  const banner = document.getElementById("verdict-banner");
+  if (banner) banner.hidden = false;
+});
 
 requireCanvas("arena").addEventListener("click", (event) => {
   const world = arena.canvasToWorld(event.clientX, event.clientY);

@@ -1,0 +1,42 @@
+# Control Playground v3
+
+AI-first headless aircraft design-validation tool. Hand this repo a `.step` / `.stl` / `.obj` / `.glb` airframe to extract mass, CG, and inertia, detect layout, run stress tests and failure-envelope sweeps, get quantified fixes, and generate a visual replay link.
+
+## Setup
+
+```bash
+npm ci
+npm run build:cli
+npm run dev
+```
+
+## CLI (`control-playground`)
+
+- `analyze-cad <file> [--spec spec.json] [--units mm|m] [--markdown]`
+- `stress-suite [--cad file | --spec spec.json]`
+- `failure-envelope [--cad file | --spec spec.json]`
+- `suggest-changes [--cad file | --spec spec.json]`
+- `replay-url [--cad file | --spec spec.json] [--base-url URL]`
+
+Stdout is JSON unless `--markdown` is set.
+
+## MCP (`control-playground-mcp`)
+
+Stdio server. Tools:
+
+- `analyze_airframe` — CAD mass properties, layout, rotors
+- `run_stress_suite` — 4-test PID/LQR/MPC Design Check
+- `find_failure_envelope` — gust / payload / sag / motor-loss breaking points
+- `suggest_design_changes` — pass/warn/fail verdict and quantified fixes
+- `get_replay_url` — `?mode=replay` viewer link
+
+## CAD notes
+
+- `.step` / `.stp` via `occt-import-js` (OpenCASCADE WASM)
+- `.ipt` returns a structured export hint: File → Export → CAD Format → STEP
+- Named solids (`motor*`, `wing*`, `pusher*`, …) drive layout detection
+- Without per-part masses, volume is scaled to `totalMassKg` and flagged as uniform density
+
+## Viewer
+
+`?mode=replay` opens the Verdict Banner, Flight Arena, Live Diagnosis, and compact plots. Full v2.1 sliders live in the Manual Sandbox drawer.

@@ -12,7 +12,11 @@ export const CONFIG_VERSION = 2;
 
 export interface PlaygroundConfig {
   version: number;
-  mode: "solo" | "arena";
+  mode: "solo" | "arena" | "replay";
+  verdict?: string;
+  layout?: string;
+  summary?: string;
+  twr?: number;
   solo: ControllerId;
   enabled: Record<ControllerId, boolean>;
   vehicle: VehiclePresetId | "custom";
@@ -92,6 +96,10 @@ export function serializeConfig(config: PlaygroundConfig): string {
   p.set("gps", config.faults.gpsDropout ? "1" : "0");
   p.set("gpsT", config.faults.gpsDropoutSeconds.toFixed(2));
   p.set("scn", config.scenario);
+  if (config.verdict) p.set("verdict", config.verdict);
+  if (config.layout) p.set("layout", config.layout);
+  if (config.summary) p.set("summary", config.summary);
+  if (config.twr !== undefined) p.set("twr", config.twr.toFixed(3));
   return p.toString();
 }
 
@@ -103,7 +111,15 @@ export function parseConfig(search: string): PlaygroundConfig {
     return cfg;
   }
   const mode = p.get("mode");
-  if (mode === "solo" || mode === "arena") cfg.mode = mode;
+  if (mode === "solo" || mode === "arena" || mode === "replay") cfg.mode = mode;
+  const verdict = p.get("verdict");
+  if (verdict) cfg.verdict = verdict;
+  const layout = p.get("layout");
+  if (layout) cfg.layout = layout;
+  const summary = p.get("summary");
+  if (summary) cfg.summary = summary;
+  const twr = p.get("twr");
+  if (twr) cfg.twr = Number(twr);
   const solo = p.get("solo");
   if (solo === "pid" || solo === "lqr" || solo === "mpc") cfg.solo = solo;
   cfg.enabled.pid = flag(p.get("pid"), cfg.enabled.pid);

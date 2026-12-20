@@ -1,13 +1,18 @@
 {
   "name": "control-playground",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
-  "description": "Zero-install 60fps 2D quadrotor controller Arena and fault prototyping bench",
+  "description": "AI-first headless aircraft design validation with STEP/mesh CAD analysis, CLI, MCP, and visual replay",
   "type": "module",
   "license": "MIT",
+  "bin": {
+    "control-playground": "./dist/cli.js",
+    "control-playground-mcp": "./dist/mcp-server.js"
+  },
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build && npm run build:cli",
+    "build:cli": "esbuild src/cli/index.ts --bundle --platform=node --format=esm --outfile=dist/cli.js --external:occt-import-js --banner:js=\"#!/usr/bin/env node\" && esbuild src/mcp/server.ts --bundle --platform=node --format=esm --outfile=dist/mcp-server.js --external:occt-import-js --banner:js=\"#!/usr/bin/env node\"",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --max-warnings 0",
@@ -15,11 +20,16 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
     "eslint": "^10.17.0",
     "globals": "^17.15.0",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.76.0",
     "vite": "^7.2.7",
     "vitest": "^3.2.4"
+  },
+  "dependencies": {
+    "occt-import-js": "^0.0.23"
   }
 }

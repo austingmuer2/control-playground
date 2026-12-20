@@ -1,0 +1,248 @@
+import { runDesignCheck } from "../advisor";
+import type { SuggestedFix } from "../advisor/types";
+import type { CadAnalysis } from "../cad/types";
+import { hoverTwr } from "./chokepoints";
+import { advisorFromCad, cadToPlant } from "./airframe";
+import { analyzeAllocation, type AllocationReport } from "./allocation";
+import { sweepFailureEnvelope, type EnvelopeReport } from "./envelope";
+import { analyzeVtol, type VtolReport } from "./vtol";
+
+export type VerdictGrade = "pass" | "warn" | "fail";
+
+export interface RankedChokepoint {
+  id: string;
+  rank: number;
+  severity: VerdictGrade;
+  title: string;
+  detail: string;
+  metric: string;
+}
+
+export interface DesignVerdict {
+  verdict: VerdictGrade;
+  summary: string;
+  layout: CadAnalysis["layout"];
+  hoverTwr: number;
+  allocation: AllocationReport;
+  vtol: VtolReport;
+  envelope: EnvelopeReport | null;
+  stress: ReturnType<typeof runDesignCheck> | null;
+  chokepoints: RankedChokepoint[];
+  suggestions: Array<{ id: string; change: string; why: string }>;
+  plant: ReturnType<typeof cadToPlant>;
+}
+
+export interface VerdictOptions {
+  includeEnvelope?: boolean;
+  includeStress?: boolean;
+  envelopeIterations?: number;
+}
+
+export function buildVerdict(cad: CadAnalysis, options: VerdictOptions = {}): DesignVerdict {
+  const plant = cadToPlant(cad);
+  const allocation = analyzeAllocation(cad);
+  const vtol = analyzeVtol(cad);
+  const twr = hoverTwr(plant);
+  const includeStress = options.includeStress ?? true;
+  const includeEnvelope = options.includeEnvelope ?? false;
+  const stress = includeStress ? runDesignCheck(advisorFromCad(cad)) : null;
+  const envelope = includeEnvelope
+    ? sweepFailureEnvelope(plant, { iterations: options.envelopeIterations ?? 6, horizonS: 1.8 })
+    : null;
+
+  const chokepoints: RankedChokepoint[] = [];
+  if (twr < 1.2) {
+    chokepoints.push({
+      id: "twr",
+      rank: 0,
+      severity: "fail",
+      title: "Hover thrust-to-weight",
+      detail: "The mapped plant cannot hold hover with a usable margin.",
+      metric: `${twr.toFixed(2)}×`,
+    });
+  } else if (twr < 1.6) {
+    chokepoints.push({
+      id: "twr",
+      rank: 0,
+      severity: "warn",
+      title: "Hover thrust-to-weight",
+      detail: "Hover margin is thin once gusts or sag are applied.",
+      metric: `${twr.toFixed(2)}×`,
+    });
+  }
+
+  if (!allocation.hoverFeasible) {
+    chokepoints.push({
+      id: "hover-throttle",
+      rank: 0,
+      severity: "fail",
+      title: "Hover throttle fraction",
+      detail: "Commanded hover throttle exceeds 100% of available motor thrust.",
+      metric: `${(allocation.hoverThrottle * 100).toFixed(0)}%`,
+    });
+  }
+
+  if (cad.layout === "quadrotor" && !allocation.survivesSingleMotorOut) {
+    chokepoints.push({
+      id: "motor-out",
+      rank: 0,
+      severity: "warn",
+      title: "Single-motor-out survivability",
+      detail: "A quadrotor cannot re-trim hover after a complete motor loss; remaining rotors lose a lift quadrant.",
+      metric: "quad: no 1-motor-out hover",
+    });
+  } else if ((cad.layout === "hexrotor" || cad.layout === "octorotor") && !allocation.survivesSingleMotorOut) {
+    chokepoints.push({
+      id: "motor-out",
+      rank: 0,
+      severity: "fail",
+      title: "Single-motor-out survivability",
+      detail: "Hex/octo layouts should still hover with positive roll/pitch authority after one motor loss.",
+      metric: "failed 1-motor-out",
+    });
+  }
+
+  if (vtol.applicable) {
+    if (vtol.wingLoadingNpm2 > 120) {
+      chokepoints.push({
+        id: "wing-loading",
+        rank: 0,
+        severity: vtol.wingLoadingNpm2 > 180 ? "fail" : "warn",
+        title: "Wing loading",
+        detail: "High wing loading raises stall speed and shrinks the transition corridor.",
+        metric: `${vtol.wingLoadingNpm2.toFixed(1)} N/m² · Vstall ${vtol.stallSpeedMs.toFixed(1)} m/s`,
+      });
+    }
+    if (vtol.layout === "quadplane_vtol" && (vtol.pusherThrustToWeight ?? 0) < 0.25) {
+      chokepoints.push({
+        id: "pusher",
+        rank: 0,
+        severity: "warn",
+        title: "Pusher thrust-to-weight",
+        detail: "Quadplane transition needs spare pusher thrust above drag at Vstall.",
+        metric: `${(vtol.pusherThrustToWeight ?? 0).toFixed(2)}`,
+      });
+    }
+    if (vtol.tailsitterTipOverRisk === "high") {
+      chokepoints.push({
+        id: "tailsitter-wind",
+        rank: 0,
+        severity: "fail",
+        title: "Tailsitter hover weathercocking",
+        detail: "Crosswind moment in hover exceeds available rotor authority and risks tip-over.",
+        metric: vtol.tailsitterTipOverRisk,
+      });
+    }
+  }
+
+  if (cad.assembly.uniformDensity) {
+    chokepoints.push({
+      id: "uniform-density",
+      rank: 0,
+      severity: "warn",
+      title: "Uniform-density mass model",
+      detail: "STEP geometry has no component weights; mass was scaled uniformly from volume.",
+      metric: `${cad.assembly.massKg.toFixed(2)} kg`,
+    });
+  }
+
+  if (stress && stress.classification === "Hardware Choke Point") {
+    chokepoints.push({
+      id: "stress",
+      rank: 0,
+      severity: "fail",
+      title: "Headless stress suite",
+      detail: "The 4-test Design Check classified this airframe as a hardware choke point.",
+      metric: `${stress.passingTests}/4`,
+    });
+  } else if (stress && stress.passingTests < 4) {
+    chokepoints.push({
+      id: "stress",
+      rank: 0,
+      severity: "warn",
+      title: "Headless stress suite",
+      detail: stress.classification,
+      metric: `${stress.passingTests}/4`,
+    });
+  }
+
+  chokepoints.sort((a, b) => severityRank(b.severity) - severityRank(a.severity));
+  chokepoints.forEach((item, index) => {
+    item.rank = index + 1;
+  });
+
+  const suggestions = quantifySuggestions(cad, plant, twr, allocation, vtol, stress?.fixes ?? []);
+  const worst = chokepoints.some((item) => item.severity === "fail")
+    ? "fail"
+    : chokepoints.some((item) => item.severity === "warn")
+      ? "warn"
+      : "pass";
+
+  return {
+    verdict: worst,
+    summary:
+      worst === "pass"
+        ? `${cad.layout} clears hover, allocation, and stress checks.`
+        : `${cad.layout} verdict ${worst}: ${chokepoints[0]?.title ?? "see ranked chokepoints"}.`,
+    layout: cad.layout,
+    hoverTwr: twr,
+    allocation,
+    vtol,
+    envelope,
+    stress,
+    chokepoints,
+    suggestions,
+    plant,
+  };
+}
+
+function quantifySuggestions(
+  cad: CadAnalysis,
+  plant: ReturnType<typeof cadToPlant>,
+  twr: number,
+  allocation: AllocationReport,
+  vtol: VtolReport,
+  fixes: SuggestedFix[],
+): Array<{ id: string; change: string; why: string }> {
+  const out: Array<{ id: string; change: string; why: string }> = [];
+  if (twr < 1.7) {
+    const needed = (1.7 * cad.assembly.massKg * 9.81) / Math.max(1, allocation.rotorCount);
+    out.push({
+      id: "raise-motor-thrust",
+      change: `Increase max thrust per motor: ${cad.propulsion.maxThrustPerMotorN.toFixed(1)} N → ${Math.ceil(needed * 10) / 10} N (target hover TWR 1.70× from ${twr.toFixed(2)}×)`,
+      why: "Spare hover thrust is the first-order fix for gust, sag, and climb recovery.",
+    });
+  }
+  if (cad.layout === "quadrotor") {
+    out.push({
+      id: "upgrade-hex",
+      change: "If motor-out survival is required, move from 4 to 6 rotors and keep hover throttle ≤ 65%.",
+      why: "A hex can still span the CG after one motor loss; a quad cannot.",
+    });
+  }
+  if (vtol.applicable && vtol.stallSpeedMs > 14) {
+    const targetArea = (cad.assembly.massKg * 9.81) / 90;
+    out.push({
+      id: "grow-wing",
+      change: `Increase wing planform area: ${vtol.wingAreaM2.toFixed(3)} m² → ${targetArea.toFixed(3)} m² (target wing loading 90 N/m²)`,
+      why: "Lower wing loading cuts Vstall and widens the VTOL transition corridor.",
+    });
+  }
+  if (plant.motorTau > 0.045) {
+    out.push({
+      id: "faster-esc",
+      change: `Reduce ESC lag τ: ${(plant.motorTau * 1000).toFixed(0)} ms → 35 ms`,
+      why: "Shorter motor lag restores attitude-loop phase margin in the 240 Hz plant.",
+    });
+  }
+  for (const fix of fixes) {
+    out.push({ id: fix.id, change: fix.change, why: fix.why });
+  }
+  return out;
+}
+
+function severityRank(grade: VerdictGrade): number {
+  if (grade === "fail") return 3;
+  if (grade === "warn") return 2;
+  return 1;
+}

@@ -29,5 +29,14 @@ jobs:
       - name: Test
         run: npm test
 
-      - name: Build
-        run: npm run build
+      - name: Build web
+        run: npx tsc --noEmit && npx vite build
+
+      - name: Build CLI and MCP
+        run: npm run build:cli
+
+      - name: CLI smoke
+        run: node dist/cli.js analyze-cad fixtures/cad/cube-10mm.step --markdown
+
+      - name: MCP smoke
+        run: node -e "import { spawn } from 'node:child_process'; const child = spawn('node', ['dist/mcp-server.js']); const msg = JSON.stringify({jsonrpc:'2.0',id:1,method:'initialize',params:{}}); child.stdin.write('Content-Length: ' + Buffer.byteLength(msg) + '\r\n\r\n' + msg); let buf=''; child.stdout.on('data', (d) => { buf += d.toString(); if (buf.includes('control-playground')) { child.kill(); process.exit(0);} }); setTimeout(() => { console.error(buf); process.exit(1); }, 8000);"

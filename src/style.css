@@ -35,6 +35,42 @@ html, body {
   margin-bottom: 10px;
 }
 
+.topbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.verdict-banner[hidden] { display: none !important; }
+
+.verdict-banner {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  align-items: center;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--panel) 92%, black);
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+.verdict-banner h2 { margin: 0; font-size: 18px; }
+.verdict-metrics { display: flex; gap: 16px; margin: 0; }
+.verdict-metrics div { min-width: 72px; }
+.verdict-metrics dt { color: var(--muted); font-size: 11px; }
+.verdict-metrics dd { margin: 0; font-variant-numeric: tabular-nums; }
+.verdict-banner.pass { border-color: var(--accent); }
+.verdict-banner.warn { border-color: var(--warn); }
+.verdict-banner.fail { border-color: var(--danger); }
+
+body.replay-mode .layout { grid-template-columns: minmax(0, 1fr); }
+body.replay-mode #sandbox-drawer { display: none; }
+body.replay-mode.sandbox-open .layout { grid-template-columns: minmax(0, 1.55fr) minmax(340px, 0.95fr); }
+body.replay-mode.sandbox-open #sandbox-drawer { display: flex; }
+body:not(.replay-mode) #sandbox-drawer { display: flex; }
+
 .eyebrow {
   margin: 0 0 2px;
   color: var(--accent);
@@ -65,8 +101,8 @@ h1 { margin: 0; font-size: 22px; font-weight: 650; }
   padding: 8px 10px;
   font-size: 13px;
   line-height: 1.35;
-  height: 52px;
-  overflow: hidden;
+  min-height: 52px;
+  overflow: visible;
 }
 
 .canvas-card, .panel {
@@ -196,4 +232,8 @@ th { color: var(--muted); font-weight: 600; }
   .arena-card { height: 340px; }
   .plots-card { height: 280px; }
   .topbar { flex-direction: column; align-items: start; }
+  .verdict-banner { flex-direction: column; align-items: start; }
+  body.replay-mode.sandbox-open .layout { display: flex; }
+  .diagnosis-strip { min-height: 68px; }
+  .plots-card { height: 320px; }
 }
