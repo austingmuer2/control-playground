@@ -1,8 +1,9 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { parseArgs } from "../src/cli/index";
+import { isDirectCliInvocation, parseArgs } from "../src/cli/index";
 import { analyzeCadPath, runReplayUrl, runSuggest } from "../src/cli/engine";
 import { callMcpTool, MCP_TOOLS } from "../src/mcp/tools";
 import { handleRpc } from "../src/mcp/server";
@@ -11,6 +12,17 @@ import { boxMesh } from "./helpers/meshes";
 import { parseConfig } from "../src/ui/urlConfig";
 
 describe("CLI and MCP handoff", () => {
+  it("runs the CLI through a node_modules/.bin-style symlink", () => {
+    execFileSync("npm", ["run", "build:cli"], { stdio: "pipe" });
+    const dir = mkdtempSync(join(tmpdir(), "cp-bin-"));
+    const link = join(dir, "control-playground");
+    symlinkSync(join(process.cwd(), "dist/cli.js"), link);
+    expect(isDirectCliInvocation(link, new URL("../dist/cli.js", import.meta.url).href)).toBe(true);
+    const out = execFileSync(process.execPath, [link, "help"], { encoding: "utf8" });
+    expect(out).toContain("control-playground");
+    expect(out).toContain("analyze-cad");
+  });
+
   it("parses CLI flags for analyze-cad", () => {
     const parsed = parseArgs(["analyze-cad", "fixtures/cad/cube-10mm.step", "--spec", "spec.json", "--markdown"]);
     expect(parsed.command).toBe("analyze-cad");

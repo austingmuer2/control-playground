@@ -135,6 +135,37 @@ export function meshBoundingBox(mesh: TriangleMesh): BBox {
   return box;
 }
 
+/** Tip-to-tip diameter from vertex radius about the XY centroid. Rotation-invariant. */
+export function meshHorizontalDiameterM(mesh: TriangleMesh): number {
+  const indices = uniqueVertexIndices(mesh);
+  if (indices.length === 0) return 0;
+  let cx = 0;
+  let cy = 0;
+  for (const index of indices) {
+    cx += mesh.positions[index * 3]!;
+    cy += mesh.positions[index * 3 + 1]!;
+  }
+  cx /= indices.length;
+  cy /= indices.length;
+  let maxR = 0;
+  for (const index of indices) {
+    const dx = mesh.positions[index * 3]! - cx;
+    const dy = mesh.positions[index * 3 + 1]! - cy;
+    maxR = Math.max(maxR, Math.hypot(dx, dy));
+  }
+  return 2 * maxR;
+}
+
+function uniqueVertexIndices(mesh: TriangleMesh): number[] {
+  const seen = new Set<number>();
+  if (mesh.indices.length > 0) {
+    for (const index of mesh.indices) seen.add(index);
+  } else {
+    for (let i = 0; i < mesh.positions.length / 3; i += 1) seen.add(i);
+  }
+  return [...seen];
+}
+
 export function scaleMesh(mesh: TriangleMesh, factor: number): TriangleMesh {
   if (factor === 1) return mesh;
   const positions = new Float64Array(mesh.positions.length);

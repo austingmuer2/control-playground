@@ -50,6 +50,7 @@ export interface AdvisorInput {
   faults: FaultConfig;
   propDiameterM?: number;
   massFloorKg?: number;
+  rotorCount?: number;
 }
 
 export interface StressSuiteReport {

@@ -5,6 +5,7 @@ import {
   inertiaAboutAssemblyCg,
   mergeBoundingBoxes,
   meshBoundingBox,
+  meshHorizontalDiameterM,
   scaleMesh,
   transformYUpToZUp,
   triangleCount,
@@ -101,6 +102,7 @@ export async function analyzeCadBuffer(
         centroid: props.centroid,
         inertiaCg: props.inertiaCg,
         massKg: 0,
+        horizontalDiameterM: meshHorizontalDiameterM(mesh),
       };
     });
 

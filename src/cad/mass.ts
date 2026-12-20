@@ -149,7 +149,7 @@ export function inferLiftPropDiameterM(parts: CadPart[]): number | null {
   const source = liftProps.length > 0 ? liftProps : parts.filter((part) => isLiftRotor(part));
   if (source.length === 0) return null;
   const spans = source
-    .map((part) => Math.max(part.boundingBox.max.x - part.boundingBox.min.x, part.boundingBox.max.y - part.boundingBox.min.y))
+    .map((part) => part.horizontalDiameterM ?? bboxFallbackDiameter(part))
     .filter((span) => span > 0.05);
   if (spans.length === 0) return null;
   spans.sort((a, b) => a - b);
@@ -172,6 +172,12 @@ function isLiftProp(part: CadPart): boolean {
   const name = part.name.toLowerCase();
   if (name.includes("pusher")) return false;
   return part.role === "prop" || /^prop/.test(name);
+}
+
+function bboxFallbackDiameter(part: CadPart): number {
+  const dx = part.boundingBox.max.x - part.boundingBox.min.x;
+  const dy = part.boundingBox.max.y - part.boundingBox.min.y;
+  return Math.max(dx, dy);
 }
 
 function isLiftRotor(part: CadPart): boolean {

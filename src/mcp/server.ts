@@ -1,3 +1,5 @@
+import { realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { callMcpTool, MCP_TOOLS } from "./tools";
 
 interface JsonRpc {
@@ -103,8 +105,23 @@ export async function startStdioServer(): Promise<void> {
   }
 }
 
-const isDirect = process.argv[1] && /mcp-server(\.js|\.ts)?$/.test(process.argv[1].replace(/\\/g, "/"));
-if (isDirect) {
+function isDirectMcpInvocation(): boolean {
+  const entry = process.argv[1];
+  if (!entry) return false;
+  let resolved: string;
+  try {
+    resolved = realpathSync(entry);
+  } catch {
+    resolved = entry;
+  }
+  try {
+    return resolved === fileURLToPath(import.meta.url);
+  } catch {
+    return /(?:^|[\\/])(?:mcp-server|control-playground-mcp)(?:\.(?:js|ts))?$/.test(resolved.replace(/\\/g, "/"));
+  }
+}
+
+if (isDirectMcpInvocation()) {
   startStdioServer().catch((error) => {
     console.error(error);
     process.exitCode = 1;

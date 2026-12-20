@@ -46,6 +46,7 @@ export function advisorFromCad(cad: CadAnalysis): AdvisorInput {
     faults: { ...DEFAULT_FAULTS },
     propDiameterM: cad.propulsion.propDiameterM,
     massFloorKg: knownMassFloorKg(cad),
+    rotorCount: Math.max(2, cad.rotors.length || 4),
   };
 }
 

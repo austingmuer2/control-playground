@@ -1,3 +1,5 @@
+import { realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { analyzeCadPath, runEnvelope, runReplayUrl, runStress, runSuggest, toMarkdown, type EngineFlags } from "./engine";
 
 const HELP = `control-playground — AI-first aircraft design validation
@@ -82,8 +84,22 @@ export function parseArgs(argv: string[]): { command: string | undefined; flags:
   return { command, flags, positional };
 }
 
-const isDirect = process.argv[1] && /cli(\.js|\.ts)?$/.test(process.argv[1].replace(/\\/g, "/"));
-if (isDirect) {
+export function isDirectCliInvocation(argv1 = process.argv[1], moduleUrl = import.meta.url): boolean {
+  if (!argv1) return false;
+  let resolved: string;
+  try {
+    resolved = realpathSync(argv1);
+  } catch {
+    resolved = argv1;
+  }
+  try {
+    return resolved === fileURLToPath(moduleUrl);
+  } catch {
+    return /(?:^|[\\/])(?:cli|control-playground)(?:\.(?:js|ts))?$/.test(resolved.replace(/\\/g, "/"));
+  }
+}
+
+if (isDirectCliInvocation()) {
   main().then((code) => {
     process.exitCode = code;
   });

@@ -16,9 +16,13 @@ export function suggestFixes(
 
   if (twr < TARGET_TWR) {
     const neededTotal = TARGET_TWR * input.params.mass * input.params.gravity;
-    const neededPerRotor = neededTotal / 2;
-    if (neededPerRotor > input.params.maxThrustPerRotor + 0.05) {
-      const next = Math.max(input.params.maxThrustPerRotor, Math.ceil(neededPerRotor * 10) / 10);
+    const rotorCount = Math.max(2, input.rotorCount ?? 2);
+    const motorsPerPair = rotorCount / 2;
+    const currentPerMotor = input.params.maxThrustPerRotor / motorsPerPair;
+    const neededPerMotor = neededTotal / rotorCount;
+    if (neededPerMotor > currentPerMotor + 0.05) {
+      const nextPerMotor = Math.max(currentPerMotor, Math.ceil(neededPerMotor * 10) / 10);
+      const next = nextPerMotor * motorsPerPair;
       const nextTwr = (2 * next) / (input.params.mass * input.params.gravity);
       const nextTilt = Math.max(input.params.maxTilt, (25 * Math.PI) / 180);
       const stretchedArm = Math.round(input.params.armLength * 1.45 * 1000) / 1000;
@@ -27,7 +31,7 @@ export function suggestFixes(
       fixes.push({
         id: "raise-thrust",
         title: "Increase Max Rotor Thrust",
-        change: `Increase Max Rotor Thrust: ${input.params.maxThrustPerRotor.toFixed(1)} N → ${next.toFixed(1)} N (raises Hover TWR ${twr.toFixed(2)}× → ${nextTwr.toFixed(2)}×)`,
+        change: thrustChangeLabel(currentPerMotor, nextPerMotor, input.params.maxThrustPerRotor, next, rotorCount, twr, nextTwr),
         why: `Hover and recovery need spare thrust. ${failing.join(", ") || "The stress suite"} saturates the current ceiling. Apply also opens Max Tilt to 25° and, on short-arm trainers, lengthens the arm so motor-loss recovery has attitude authority.`,
         apply: {
           params: {
@@ -98,11 +102,28 @@ export function suggestFixes(
     fixes.push({
       id: "retune-heavy-gains",
       title: "Retune Controllers for Airframe Mass and Inertia",
-      change: `Scale PID/LQR/MPC from mass ${input.params.mass.toFixed(2)} kg, inertia ${input.params.inertia.toFixed(4)} kg·m², arm ${input.params.armLength.toFixed(3)} m, and max thrust ${input.params.maxThrustPerRotor.toFixed(1)} N`,
+      change: `Scale PID/LQR/MPC from mass ${input.params.mass.toFixed(2)} kg, inertia ${input.params.inertia.toFixed(4)} kg·m², arm ${input.params.armLength.toFixed(3)} m, and max thrust ${((input.params.maxThrustPerRotor * 2) / Math.max(2, input.rotorCount ?? 2)).toFixed(1)} N per motor`,
       why: `${failing.join(", ") || "The stress suite"} missed the trainer settle window. Heavy airframes need mass-conditioned altitude/attitude bandwidth rather than the 0.5 kg defaults.`,
       apply: { gains: scaled, autoScalePid: true },
     });
   }
 
   return fixes;
+}
+
+function thrustChangeLabel(
+  currentPerMotor: number,
+  nextPerMotor: number,
+  currentPair: number,
+  nextPair: number,
+  rotorCount: number,
+  twr: number,
+  nextTwr: number,
+): string {
+  const perMotor = `Increase max thrust per motor: ${currentPerMotor.toFixed(1)} N → ${nextPerMotor.toFixed(1)} N`;
+  const pairNote =
+    rotorCount > 2
+      ? ` (2D planar pair ${currentPair.toFixed(1)} N → ${nextPair.toFixed(1)} N across ${rotorCount} motors; raises Hover TWR ${twr.toFixed(2)}× → ${nextTwr.toFixed(2)}×)`
+      : ` (raises Hover TWR ${twr.toFixed(2)}× → ${nextTwr.toFixed(2)}×)`;
+  return `${perMotor}${pairNote}`;
 }

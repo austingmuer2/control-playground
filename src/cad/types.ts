@@ -66,6 +66,7 @@ export interface CadPart {
   centroid: Vec3;
   inertiaCg: Mat3;
   massKg: number;
+  horizontalDiameterM?: number;
 }
 
 export interface RotorStation {

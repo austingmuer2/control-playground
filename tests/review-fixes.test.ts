@@ -4,16 +4,17 @@ import { advisorFromCad, advisorFromParams } from "../src/analysis/airframe";
 import { sweepFailureEnvelope } from "../src/analysis/envelope";
 import { analyzeCadBuffer } from "../src/cad/analyze";
 import { boxMesh, encodeObj, quadMeshes } from "./helpers/meshes";
+import type { TriangleMesh } from "../src/cad/types";
 import type { CadAnalysis } from "../src/cad/types";
 
 describe("Claude Code review regressions", () => {
   it("infers 30 inch lift-prop diameter from CAD when the spec omits propDiameterM", async () => {
     const meshes = [
       ...quadMeshes(),
-      boxMesh("prop1", 0.7, 0.7, 0.04, 0.7 + 0.763, 0.7 + 0.763, 0.05),
-      boxMesh("prop2", -0.7 - 0.763, 0.7, 0.04, -0.7, 0.7 + 0.763, 0.05),
-      boxMesh("prop3", -0.7 - 0.763, -0.7 - 0.763, 0.04, -0.7, -0.7, 0.05),
-      boxMesh("prop4", 0.7, -0.7 - 0.763, 0.04, 0.7 + 0.763, -0.7, 0.05),
+      bladeProp("prop1", 0.95, 0.95, 0.045, 0.763, 0),
+      bladeProp("prop2", -0.95, 0.95, 0.045, 0.763, 0),
+      bladeProp("prop3", -0.95, -0.95, 0.045, 0.763, 0),
+      bladeProp("prop4", 0.95, -0.95, 0.045, 0.763, 0),
       boxMesh("pusher", -0.05, -0.9, -0.02, 0.05, -0.8, 0.02),
     ];
     const cad = await analyzeCadBuffer(new TextEncoder().encode(encodeObj(meshes)), "quadplane-props.obj", {
@@ -34,6 +35,29 @@ describe("Claude Code review regressions", () => {
     if (!specified.ok) return;
     expect(specified.propulsion.propDiameterSource).toBe("spec");
     expect(specified.propulsion.propDiameterM).toBeCloseTo(0.5, 6);
+  });
+
+  it("measures a rotated 2-blade 0.763 m prop from vertex radius, not the axis-aligned bbox", async () => {
+    const yaw = (37 * Math.PI) / 180;
+    const meshes = [
+      ...quadMeshes(),
+      bladeProp("prop1", 0.95, 0.95, 0.045, 0.763, yaw),
+      bladeProp("prop2", -0.95, 0.95, 0.045, 0.763, yaw),
+      bladeProp("prop3", -0.95, -0.95, 0.045, 0.763, yaw),
+      bladeProp("prop4", 0.95, -0.95, 0.045, 0.763, yaw),
+    ];
+    const cad = await analyzeCadBuffer(new TextEncoder().encode(encodeObj(meshes)), "rotated-props.obj", {
+      units: "m",
+      spec: { totalMassKg: 40 },
+    });
+    expect(cad.ok).toBe(true);
+    if (!cad.ok) return;
+    const prop = cad.parts.find((part) => part.name === "prop1")!;
+    const bboxSpan = Math.max(prop.boundingBox.max.x - prop.boundingBox.min.x, prop.boundingBox.max.y - prop.boundingBox.min.y);
+    expect(bboxSpan).toBeLessThan(0.7);
+    expect(cad.propulsion.propDiameterSource).toBe("cad");
+    expect(cad.propulsion.propDiameterM).toBeGreaterThan(0.75);
+    expect(cad.propulsion.propDiameterM).toBeLessThan(0.78);
   });
 
   it("honors motorTau in failure-envelope sweeps", () => {
@@ -86,6 +110,9 @@ describe("Claude Code review regressions", () => {
     const report = runDesignCheck(input);
     const thrust = report.fixes.find((fix) => fix.id === "raise-thrust");
     expect(thrust?.apply.params?.motorTau).toBeUndefined();
+    expect(thrust?.change).toMatch(/per motor/i);
+    expect(thrust?.change).toMatch(/128\.0 N/);
+    expect(thrust?.change).not.toMatch(/^Increase Max Rotor Thrust: 256/);
     const mass = report.fixes.find((fix) => fix.id === "reduce-mass");
     expect(mass).toBeUndefined();
     const esc = report.fixes.find((fix) => fix.id === "reduce-lag");
@@ -95,6 +122,22 @@ describe("Claude Code review regressions", () => {
     }
   });
 });
+
+function bladeProp(name: string, cx: number, cy: number, cz: number, diameter: number, yawRad: number): TriangleMesh {
+  const half = diameter / 2;
+  const mesh = boxMesh(name, -half, -0.02, -0.005, half, 0.02, 0.005);
+  const c = Math.cos(yawRad);
+  const s = Math.sin(yawRad);
+  const positions = new Float64Array(mesh.positions.length);
+  for (let i = 0; i < mesh.positions.length; i += 3) {
+    const x = mesh.positions[i]!;
+    const y = mesh.positions[i + 1]!;
+    positions[i] = cx + c * x - s * y;
+    positions[i + 1] = cy + s * x + c * y;
+    positions[i + 2] = cz + mesh.positions[i + 2]!;
+  }
+  return { name, positions, indices: mesh.indices };
+}
 
 function heavyQuadplaneCad(): CadAnalysis {
   return {
