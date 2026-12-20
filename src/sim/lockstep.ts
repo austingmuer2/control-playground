@@ -67,6 +67,10 @@ export interface ArenaConfig {
   params?: QuadParams;
   controllers?: ControllerId[];
   seed?: number;
+  dt?: number;
+  gains?: CascadeGains;
+  lqr?: LqrWeights;
+  mpc?: MpcWeights;
 }
 
 const CRASH_Z = 0.08;
@@ -88,15 +92,15 @@ export class LockstepArena {
   private enabled: Record<ControllerId, boolean>;
 
   constructor(config: ArenaConfig = {}) {
-    this.dt = PHYSICS_DT;
+    this.dt = config.dt ?? PHYSICS_DT;
     this.params = cloneParams(config.params ?? DEFAULT_PARAMS);
     this.faults = cloneFaults(DEFAULT_FAULTS);
     this.wind = new WindModel();
     this.target = { x: DEFAULT_HOVER_X, z: DEFAULT_HOVER_Z };
     this.seed = config.seed ?? 42;
-    this.gains = cloneGains(DEFAULT_GAINS);
-    this.lqrWeights = { ...DEFAULT_LQR_WEIGHTS };
-    this.mpcWeights = { ...DEFAULT_MPC_WEIGHTS };
+    this.gains = cloneGains(config.gains ?? DEFAULT_GAINS);
+    this.lqrWeights = { ...(config.lqr ?? DEFAULT_LQR_WEIGHTS) };
+    this.mpcWeights = { ...(config.mpc ?? DEFAULT_MPC_WEIGHTS) };
     const selected = config.controllers ?? ["pid"];
     this.enabled = { pid: false, lqr: false, mpc: false };
     for (const id of selected) {

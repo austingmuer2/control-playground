@@ -1,12 +1,14 @@
 import "./style.css";
+import { autoScalePid, liveDiagnosis, runDesignCheck } from "./advisor";
+import type { SuggestedFix } from "./advisor/types";
 import { computeChokepoints } from "./analysis/chokepoints";
-import { DEFAULT_GAINS } from "./control/gains";
+import { cloneGains, DEFAULT_GAINS } from "./control/gains";
 import type { ControllerId } from "./control/types";
 import { ArenaRenderer } from "./render/arena";
 import { PlotBuffer, PlotRenderer } from "./render/plots";
 import { cloneFaults } from "./sim/faults";
 import { LockstepArena } from "./sim/lockstep";
-import { PHYSICS_DT } from "./sim/params";
+import { cloneParams, PHYSICS_DT } from "./sim/params";
 import { SCENARIOS, scenarioParams, type ScenarioId } from "./sim/scenarios";
 import { cloneVehicleParams, type VehiclePresetId } from "./sim/vehicles";
 import { ControlPanel, type ArenaMode, type SpeedMultiplier } from "./ui/controls";
@@ -47,6 +49,65 @@ let accumulator = 0;
 let lastFrame = performance.now();
 let mode: ArenaMode = loaded.mode;
 let config: PlaygroundConfig = loaded;
+const history: PlaygroundConfig[] = [];
+let lastScore: string | null = null;
+
+function snapshotConfig(): PlaygroundConfig {
+  return {
+    ...config,
+    params: cloneParams(config.params),
+    gains: cloneGains(config.gains),
+    lqr: { ...config.lqr },
+    mpc: { ...config.mpc },
+    faults: cloneFaults(config.faults),
+    enabled: { ...config.enabled },
+  };
+}
+
+function pushHistory(): void {
+  history.push(snapshotConfig());
+  panel.setUndoEnabled(true);
+}
+
+function advisorInput() {
+  return {
+    params: config.params,
+    gains: config.gains,
+    lqr: config.lqr,
+    mpc: config.mpc,
+    faults: config.faults,
+  };
+}
+
+function applyAdvisorPatch(fix: SuggestedFix): void {
+  pushHistory();
+  if (fix.apply.params) {
+    config.params = { ...config.params, ...fix.apply.params };
+    config.vehicle = "custom";
+    arenaSim.setVehicleParams(config.params);
+    panel.setVehicle(config.params);
+  }
+  if (fix.apply.autoScalePid || fix.apply.gains) {
+    config.gains = fix.apply.gains ?? autoScalePid(config.params);
+    arenaSim.setGains(config.gains);
+    panel.setGains(config.gains);
+  }
+  arenaSim.resetEpisode();
+  applyConfig(config);
+  arena.resetTrail();
+  plotBuffer.clear();
+  accumulator = 0;
+  syncUrl();
+}
+
+function runCheck(deltaPrefix?: string): void {
+  const before = lastScore;
+  const report = runDesignCheck(advisorInput());
+  const score = `${report.passingTests}/4 Passing`;
+  lastScore = score;
+  const delta = deltaPrefix && before ? `${before} → ${score}` : undefined;
+  panel.renderDesignCheck(report, delta);
+}
 
 function enabledList(cfg: PlaygroundConfig): ControllerId[] {
   if (cfg.mode === "solo") return [cfg.solo];
@@ -135,6 +196,11 @@ const panel = new ControlPanel(uiRoot, {
     config.params = cloneVehicleParams(id);
     arenaSim.setVehicleParams(config.params);
     panel.setVehicle(config.params);
+    arenaSim.resetEpisode();
+    applyConfig(config);
+    arena.resetTrail();
+    plotBuffer.clear();
+    accumulator = 0;
     syncUrl();
   },
   onVehicleParams: (params) => {
@@ -191,6 +257,38 @@ const panel = new ControlPanel(uiRoot, {
   onMpcWeights: (weights) => {
     config.mpc = weights;
     arenaSim.setMpcWeights(weights);
+    syncUrl();
+  },
+  onRunDesignCheck: () => {
+    runCheck();
+  },
+  onApplyFix: (fix) => {
+    applyAdvisorPatch(fix);
+    runCheck("retest");
+  },
+  onUndo: () => {
+    const previous = history.pop();
+    if (!previous) return;
+    config = previous;
+    mode = config.mode;
+    arenaSim.resetEpisode();
+    applyConfig(config);
+    panel.setVehicle(config.params);
+    panel.setFaults(config.faults);
+    panel.setGains(config.gains);
+    panel.setMode(config.mode);
+    panel.setEnabled(config.enabled);
+    panel.setUndoEnabled(history.length > 0);
+    arena.resetTrail();
+    plotBuffer.clear();
+    syncUrl();
+    runCheck();
+  },
+  onAutoScalePid: () => {
+    pushHistory();
+    config.gains = autoScalePid(config.params);
+    arenaSim.setGains(config.gains);
+    panel.setGains(config.gains);
     syncUrl();
   },
 });
@@ -257,6 +355,7 @@ function frame(now: number): void {
     );
   }
   panel.renderComparison(snap.agents);
+  panel.setDiagnosis(liveDiagnosis(snap));
   requestAnimationFrame(frame);
 }
 

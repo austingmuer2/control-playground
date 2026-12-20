@@ -2,13 +2,21 @@
 
 ## Current stage
 
-v2 PR ready for review on `cursor/v2-prototyping-bench-arena-d1be`, targeting `cursor/v1-quadrotor-pid-sandbox-b765` so `main` stays untouched until Austin merges PR #1.
+v2.1 Cockpit UX and Design-Advisor in progress on `cursor/v2-prototyping-bench-arena-d1be` (PR #2), targeting `cursor/v1-quadrotor-pid-sandbox-b765`.
 
 ## Repo
 
 - URL: https://github.com/austingmuer2/control-playground
 - Live URL: TBD — awaiting explicit deploy approval
 - v1 PR: https://github.com/austingmuer2/control-playground/pull/1
+
+## v2.1 milestone checklist
+
+- [x] Fixed desktop cockpit: pinned Arena, diagnosis strip, and plots; tabbed right dock
+- [x] Official engineering labels with `?` tooltips
+- [x] Live What's Happening diagnosis strip
+- [x] Headless 4-test Stress Suite, classification, quantified fixes, Apply & Re-Test, Undo
+- [x] typecheck, lint, test, build, and 1280×800 smoke
 
 ## v2 milestone checklist
 
@@ -32,8 +40,8 @@ v2 PR ready for review on `cursor/v2-prototyping-bench-arena-d1be`, targeting `c
 
 ## Verification
 
-- `npm ci`, `npm run typecheck`, `npm run lint`, `npm test` (34/34), and `npm run build` passed with zero errors.
-- Headless browser smoke: Arena overlay with PID + LQR + MPC, vehicle presets, chokepoint Fail on the underpowered rig, fault injection, challenge presets, plots, comparison table, and Copy Scenario Link. Console was clean.
+- `npm run typecheck`, `npm run lint`, `npm test` (39/39), and `npm run build` passed with zero errors.
+- Headless 1280×800 smoke: Arena, diagnosis strip, and plots stay visible without page scroll; `?` tooltips render unclipped; Underpowered Rig Design Check shows 0/4 and quantified fixes; Apply & Re-Test improves the score to 4/4 and resets the live Arena. Console was clean.
 
 ## Key technical decisions
 

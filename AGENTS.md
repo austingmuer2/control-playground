@@ -11,6 +11,7 @@ Out of scope: private flight code, auto-merging, and unapproved public deploys.
 - `src/sim/` — planar plant, RK4, wind, actuators, sensors, faults, lockstep Arena runner, vehicle/scenario presets
 - `src/control/` — cascaded PID, attitude-priority mixer, DARE LQR/LQI, constrained MPC, QP solver
 - `src/analysis/` — live design-chokepoint diagnostics
+- `src/advisor/` — headless Stress Suite, diagnosis, and suggested fixes
 - `src/metrics/` — signed-projection and per-axis step-response tracker
 - `src/math/` — dense linear algebra and seeded PRNG
 - `src/render/` — Canvas 2D arena overlays and rolling plots

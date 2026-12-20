@@ -11,7 +11,9 @@ import { cloneParams, DEFAULT_PARAMS } from "../sim/params";
 import { SCENARIO_IDS, SCENARIOS, type ScenarioId } from "../sim/scenarios";
 import type { QuadParams } from "../sim/types";
 import { VEHICLE_PRESET_IDS, VEHICLE_PRESETS, VEHICLE_SLIDER_LIMITS, type VehiclePresetId } from "../sim/vehicles";
+import type { StressSuiteReport, SuggestedFix } from "../advisor/types";
 import { formatMetric } from "./format";
+import { TooltipLayer } from "./tooltips";
 
 export type SpeedMultiplier = 0.5 | 1 | 2;
 export type ArenaMode = "solo" | "arena";
@@ -33,6 +35,10 @@ export interface UiBindings {
   onCopyLink: () => void;
   onLqrWeights: (weights: LqrWeights) => void;
   onMpcWeights: (weights: MpcWeights) => void;
+  onRunDesignCheck: () => void;
+  onApplyFix: (fix: SuggestedFix) => void;
+  onUndo: () => void;
+  onAutoScalePid: () => void;
 }
 
 interface SliderSpec {
@@ -65,11 +71,15 @@ export class ControlPanel {
   private mode: ArenaMode = "arena";
   private readonly root: HTMLElement;
   private readonly bindings: UiBindings;
+  private readonly tips: TooltipLayer;
+  private latestFixes: SuggestedFix[] = [];
 
   constructor(root: HTMLElement, bindings: UiBindings) {
     this.root = root;
     this.bindings = bindings;
+    this.tips = new TooltipLayer();
     this.mountPresetButtons();
+    this.bindTabs();
     this.bindSliders();
     this.bindVehicleSliders();
     this.bindFaults();
@@ -77,6 +87,52 @@ export class ControlPanel {
     this.syncGainInputs();
     this.syncVehicleInputs();
     this.syncFaultInputs();
+    this.tips.bind(this.root);
+  }
+
+  setDiagnosis(text: string): void {
+    this.setText("#diagnosis-strip", text);
+  }
+
+  setUndoEnabled(enabled: boolean): void {
+    const button = this.root.querySelector<HTMLButtonElement>("#btn-undo");
+    if (button) button.disabled = !enabled;
+  }
+
+  renderDesignCheck(report: StressSuiteReport, delta?: string): void {
+    this.setText("#design-class", `${report.classification} · Hover TWR ${report.hoverTwr.toFixed(2)}× · ${report.elapsedMs.toFixed(0)} ms`);
+    this.setText("#design-score", `${report.passingTests}/4 Passing`);
+    if (delta) this.setText("#retest-delta", delta);
+    const results = this.root.querySelector("#stress-results");
+    if (results) {
+      results.innerHTML = report.tests
+        .map((test) => {
+          const rows = test.controllers
+            .map(
+              (row) =>
+                `${row.controller.toUpperCase()} ${row.grade} · OS ${row.overshootPct.toFixed(0)}% · SSE ${row.steadyStateError.toFixed(2)} m · tilt ${row.peakTiltDeg.toFixed(0)}° · sat ${row.saturationPct.toFixed(0)}%`,
+            )
+            .join("<br>");
+          return `<div class="stress-row"><span class="badge ${test.grade}">${test.grade}</span> <strong>${test.name}</strong><br>${rows}</div>`;
+        })
+        .join("");
+    }
+    this.latestFixes = report.fixes;
+    const list = this.root.querySelector("#fix-list");
+    if (list) {
+      list.innerHTML = report.fixes
+        .map(
+          (fix, index) =>
+            `<div class="fix-card"><strong>${fix.change}</strong><p>${fix.why}</p><button type="button" data-fix="${index}">Apply & Re-Test</button></div>`,
+        )
+        .join("");
+      list.querySelectorAll("button").forEach((button) => {
+        button.addEventListener("click", () => {
+          const fix = this.latestFixes[Number(button.getAttribute("data-fix"))];
+          if (fix) this.bindings.onApplyFix(fix);
+        });
+      });
+    }
   }
 
   getGains(): CascadeGains {
@@ -148,7 +204,7 @@ export class ControlPanel {
     list.innerHTML = report.checks
       .map(
         (check) =>
-          `<div><dt>${check.label}</dt><dd><span class="badge ${check.status}">${check.status}</span> ${check.value}</dd></div>`,
+          `<div><dt>${check.label} <button type="button" class="tip-badge" data-tip="${check.id}">?</button></dt><dd><span class="badge ${check.status}">${check.status}</span> ${check.value}</dd></div>`,
       )
       .join("");
   }
@@ -163,8 +219,6 @@ export class ControlPanel {
         return `<tr>
           <td>${agent.name}</td>
           <td>${formatMetric(m.overshootPct, 1, "%")}</td>
-          <td>${m.x.overshootPct.toFixed(1)}%</td>
-          <td>${m.z.overshootPct.toFixed(1)}%</td>
           <td>${formatMetric(m.settlingTime, 2, " s")}</td>
           <td>${formatMetric(m.steadyStateError, 3, " m")}</td>
           <td>${formatMetric(m.peakTiltDeg, 1, "°")}</td>
@@ -188,18 +242,25 @@ export class ControlPanel {
         });
       });
     }
-    const scenarios = this.root.querySelector("#scenario-presets");
-    if (scenarios) {
-      scenarios.innerHTML = SCENARIO_IDS.map(
-        (id) => `<button type="button" data-scenario="${id}">${SCENARIOS[id].name}</button>`,
-      ).join("");
-      scenarios.querySelectorAll("button").forEach((button) => {
-        button.addEventListener("click", () => {
-          const id = button.getAttribute("data-scenario") as ScenarioId;
-          this.bindings.onScenario(id);
-        });
+    const scenarioSelect = this.root.querySelector<HTMLSelectElement>("#scenario-select");
+    if (scenarioSelect) {
+      scenarioSelect.innerHTML = SCENARIO_IDS.map((id) => `<option value="${id}">${SCENARIOS[id].name}</option>`).join("");
+      scenarioSelect.addEventListener("change", () => {
+        this.bindings.onScenario(scenarioSelect.value as ScenarioId);
       });
     }
+  }
+
+  private bindTabs(): void {
+    this.root.querySelectorAll<HTMLButtonElement>(".tab").forEach((tab) => {
+      tab.addEventListener("click", () => {
+        const id = tab.dataset.tab;
+        this.root.querySelectorAll(".tab").forEach((el) => el.classList.toggle("active", el === tab));
+        this.root.querySelectorAll<HTMLElement>(".tab-panel").forEach((panel) => {
+          panel.classList.toggle("active", panel.dataset.panel === id);
+        });
+      });
+    });
   }
 
   private bindSliders(): void {
@@ -350,6 +411,19 @@ export class ControlPanel {
     this.root.querySelector("#btn-pause")?.addEventListener("click", () => this.bindings.onPauseToggle());
     this.root.querySelector("#btn-reset")?.addEventListener("click", () => this.bindings.onResetState());
     this.root.querySelector("#btn-copy-link")?.addEventListener("click", () => this.bindings.onCopyLink());
+    this.root.querySelector("#btn-run-check")?.addEventListener("click", () => this.bindings.onRunDesignCheck());
+    this.root.querySelector("#btn-undo")?.addEventListener("click", () => this.bindings.onUndo());
+    this.root.querySelector("#btn-autoscale-pid")?.addEventListener("click", () => this.bindings.onAutoScalePid());
+    this.root.querySelector("#btn-quick-sag")?.addEventListener("click", () => {
+      this.faults.batterySag = 0.2;
+      this.syncFaultInputs();
+      this.bindings.onFaults(cloneFaults(this.faults));
+    });
+    this.root.querySelector("#btn-quick-lag")?.addEventListener("click", () => {
+      this.faults.sensorLagMs = 100;
+      this.syncFaultInputs();
+      this.bindings.onFaults(cloneFaults(this.faults));
+    });
     this.root.querySelector("#btn-mode-solo")?.addEventListener("click", () => {
       this.setMode("solo");
       this.bindings.onMode("solo");
