@@ -11,6 +11,7 @@ v4 Deterministic VTOL Pre-Flight Sanity Checker in progress on `cursor/v4-vtol-p
 - v1 PR: https://github.com/austingmuer2/control-playground/pull/1
 - v2 PR: https://github.com/austingmuer2/control-playground/pull/2
 - v3 PR: https://github.com/austingmuer2/control-playground/pull/3
+- v4 PR: https://github.com/austingmuer2/control-playground/pull/4
 
 ## v4 milestone checklist
 
