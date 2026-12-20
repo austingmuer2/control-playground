@@ -41,11 +41,16 @@ export async function analyzeCadBuffer(
     let unitsDetected: LengthUnit;
     let unitsSource: CadAnalysis["unitsSource"];
 
+    const stepUnitsWarning =
+      (lower.endsWith(".step") || lower.endsWith(".stp")) && options.units && options.units !== "mm"
+        ? `STEP --units ${options.units} was ignored; occt-import-js already normalizes STEP geometry to millimetres, then the analyzer converts mm→m.`
+        : null;
+
     if (lower.endsWith(".step") || lower.endsWith(".stp")) {
       meshes = await parseStep(buffer);
       format = "step";
-      unitsDetected = options.units ?? "mm";
-      unitsSource = options.units ? "explicit" : "step-occt-mm";
+      unitsDetected = "mm";
+      unitsSource = "step-occt-mm";
     } else if (lower.endsWith(".stl")) {
       meshes = parseStl(buffer, stripExt(filename));
       format = "stl";
@@ -100,6 +105,13 @@ export async function analyzeCadBuffer(
     });
 
     const assigned = assignMasses(rawParts, options.spec);
+    if (options.spec?.partMasses && assigned.totalMassKg <= 0) {
+      return {
+        ok: false,
+        code: "PARSE_FAILED",
+        error: `partMasses produced totalMassKg=${assigned.totalMassKg}. Unmatched keys: ${assigned.unmatchedPartMassKeys.join(", ") || "(none)"}.`,
+      };
+    }
     const parts = assigned.parts.map((part) => {
       const density = part.volumeM3 > 1e-18 ? part.massKg / part.volumeM3 : 0;
       return {
@@ -121,6 +133,9 @@ export async function analyzeCadBuffer(
       format,
       unitsDetected,
       unitsSource,
+      outputUnits: { length: "m", mass: "kg", inertia: "kg·m²" },
+      unitsNote:
+        "unitsDetected is the source CAD length unit. All reported geometry, centroids, volumes, and inertia tensors are SI (metres, kg, kg·m²).",
       frame: "z-up",
       layout: layout.layout,
       layoutEvidence: layout.evidence,
@@ -136,7 +151,11 @@ export async function analyzeCadBuffer(
       },
       rotors,
       propulsion: assigned.propulsion,
-      warnings: assigned.warnings,
+      warnings: [
+        ...(stepUnitsWarning ? [stepUnitsWarning] : []),
+        ...assigned.warnings,
+      ],
+      unmatchedPartMassKeys: assigned.unmatchedPartMassKeys,
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

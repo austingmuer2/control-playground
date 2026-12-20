@@ -1,14 +1,10 @@
 import { readFile } from "node:fs/promises";
 import { analyzeCadFile } from "../cad/analyze";
 import type { CadAnalysis, CadAnalyzeResult, MassOverrideSpec } from "../cad/types";
-import { advisorFromCad, cadToPlant } from "../analysis/airframe";
+import { advisorFromCad, advisorFromParams, cadToPlant } from "../analysis/airframe";
 import { sweepFailureEnvelope } from "../analysis/envelope";
 import { buildVerdict, type DesignVerdict } from "../analysis/verdict";
 import { runDesignCheck } from "../advisor";
-import { DEFAULT_GAINS } from "../control/gains";
-import { DEFAULT_LQR_WEIGHTS } from "../control/lqr";
-import { DEFAULT_MPC_WEIGHTS } from "../control/mpc";
-import { DEFAULT_FAULTS } from "../sim/faults";
 import { DEFAULT_PARAMS } from "../sim/params";
 import { serializeConfig, defaultConfig } from "../ui/urlConfig";
 
@@ -51,13 +47,7 @@ export async function runStress(flags: EngineFlags) {
   };
   return {
     cad: null,
-    report: runDesignCheck({
-      params,
-      gains: DEFAULT_GAINS,
-      lqr: DEFAULT_LQR_WEIGHTS,
-      mpc: DEFAULT_MPC_WEIGHTS,
-      faults: DEFAULT_FAULTS,
-    }),
+    report: runDesignCheck(advisorFromParams(params)),
   };
 }
 
@@ -84,7 +74,7 @@ export function buildReplayUrl(verdict: DesignVerdict, baseUrl: string): string 
   cfg.mode = "replay";
   cfg.vehicle = "custom";
   cfg.params = { ...verdict.plant };
-  cfg.gains = advisorFromCad(syntheticFromVerdict(verdict)).gains;
+  cfg.gains = advisorFromParams(verdict.plant).gains;
   const query = serializeConfig(cfg);
   const extra = new URLSearchParams();
   extra.set("verdict", verdict.verdict);
@@ -115,6 +105,9 @@ function syntheticCad(): CadAnalysis {
     format: "stl",
     unitsDetected: "m",
     unitsSource: "explicit",
+    outputUnits: { length: "m", mass: "kg", inertia: "kg·m²" },
+    unitsNote:
+      "unitsDetected is the source CAD length unit. All reported geometry, centroids, volumes, and inertia tensors are SI (metres, kg, kg·m²).",
     frame: "z-up",
     layout: "quadrotor",
     layoutEvidence: ["default trainer plant"],
@@ -146,12 +139,7 @@ function syntheticCad(): CadAnalysis {
       wingCLMax: 1.2,
     },
     warnings: [],
+    unmatchedPartMassKeys: [],
   };
 }
 
-function syntheticFromVerdict(verdict: DesignVerdict): CadAnalysis {
-  const cad = syntheticCad();
-  cad.assembly.massKg = verdict.plant.mass;
-  cad.layout = verdict.layout;
-  return cad;
-}

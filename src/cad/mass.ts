@@ -13,6 +13,7 @@ export interface AssignedMasses {
   uniformDensity: boolean;
   densityKgM3: number | null;
   warnings: string[];
+  unmatchedPartMassKeys: string[];
   propulsion: {
     maxThrustPerMotorN: number;
     propDiameterM: number;
@@ -26,10 +27,24 @@ export function assignMasses(parts: CadPart[], spec: MassOverrideSpec | undefine
   const warnings: string[] = [];
   const next = parts.map((part) => ({ ...part }));
   const explicit = new Map<string, number>();
+  const unmatchedPartMassKeys: string[] = [];
+  const byLower = new Map(next.map((part) => [part.name.toLowerCase(), part.name]));
 
   if (spec?.partMasses) {
     for (const [name, mass] of Object.entries(spec.partMasses)) {
-      explicit.set(name, mass);
+      const exact = next.find((part) => part.name === name);
+      const matched = exact?.name ?? byLower.get(name.toLowerCase());
+      if (!matched) {
+        unmatchedPartMassKeys.push(name);
+        continue;
+      }
+      if (!exact) {
+        warnings.push(`partMasses key "${name}" matched CAD part "${matched}" case-insensitively.`);
+      }
+      explicit.set(matched, mass);
+    }
+    if (unmatchedPartMassKeys.length > 0) {
+      warnings.push(`unmatchedPartMassKeys: ${unmatchedPartMassKeys.join(", ")}`);
     }
   }
   if (spec?.partMassPatterns) {
@@ -60,6 +75,10 @@ export function assignMasses(parts: CadPart[], spec: MassOverrideSpec | undefine
   let totalMassKg = spec?.totalMassKg ?? (explicit.size > 0 ? assigned : DEFAULT_TOTAL_MASS_KG);
 
   if (explicit.size === 0) {
+    if (spec?.partMasses && spec.totalMassKg === undefined) {
+      warnings.push("partMasses was supplied but no CAD parts matched; assembly mass is 0 kg.");
+      return finish(next, 0, false, null, warnings, spec, unmatchedPartMassKeys);
+    }
     if (spec?.totalMassKg === undefined) {
       warnings.push(`No totalMassKg provided; defaulted assembly mass to ${DEFAULT_TOTAL_MASS_KG} kg.`);
     }
@@ -68,7 +87,7 @@ export function assignMasses(parts: CadPart[], spec: MassOverrideSpec | undefine
     for (const part of next) {
       part.massKg = density * part.volumeM3;
     }
-    return finish(next, totalMassKg, true, density, warnings, spec);
+    return finish(next, totalMassKg, true, density, warnings, spec, unmatchedPartMassKeys);
   }
 
   if (spec?.totalMassKg !== undefined) {
@@ -92,7 +111,10 @@ export function assignMasses(parts: CadPart[], spec: MassOverrideSpec | undefine
 
   const density = totalVolume > 1e-18 ? totalMassKg / totalVolume : null;
   void assignedVolume;
-  return finish(next, totalMassKg, uniformDensity, density, warnings, spec);
+  if (spec?.partMasses && totalMassKg <= 0) {
+    warnings.push("partMasses was supplied but the assigned assembly mass is <= 0 kg.");
+  }
+  return finish(next, totalMassKg, uniformDensity, density, warnings, spec, unmatchedPartMassKeys);
 }
 
 function finish(
@@ -102,6 +124,7 @@ function finish(
   densityKgM3: number | null,
   warnings: string[],
   spec: MassOverrideSpec | undefined,
+  unmatchedPartMassKeys: string[],
 ): AssignedMasses {
   return {
     parts,
@@ -109,6 +132,7 @@ function finish(
     uniformDensity,
     densityKgM3,
     warnings,
+    unmatchedPartMassKeys,
     propulsion: {
       maxThrustPerMotorN: spec?.maxThrustPerMotorN ?? DEFAULT_THRUST_N,
       propDiameterM: spec?.propDiameterM ?? DEFAULT_PROP_M,

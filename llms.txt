@@ -36,6 +36,9 @@ Stdio server. Tools:
 - `.ipt` returns a structured export hint: File → Export → CAD Format → STEP
 - Named solids (`motor*`, `wing*`, `pusher*`, …) drive layout detection
 - Without per-part masses, volume is scaled to `totalMassKg` and flagged as uniform density
+- `unitsDetected` is the source CAD unit; reported geometry and inertia are always SI (m, kg, kg·m²)
+- STEP `--units` is ignored because `occt-import-js` already normalizes to millimetres
+- Unmatched `partMasses` keys are listed in `unmatchedPartMassKeys` / `warnings`
 
 ## Viewer
 

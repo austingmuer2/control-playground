@@ -120,8 +120,17 @@ function meshCentroidFallback(mesh: TriangleMesh): Vec3 {
 
 export function meshBoundingBox(mesh: TriangleMesh): BBox {
   const box = emptyBBox();
-  for (let i = 0; i < mesh.positions.length; i += 3) {
+  const seen = new Set<number>();
+  const visit = (index: number) => {
+    if (seen.has(index)) return;
+    seen.add(index);
+    const i = index * 3;
     expandBBox(box, { x: mesh.positions[i]!, y: mesh.positions[i + 1]!, z: mesh.positions[i + 2]! });
+  };
+  if (mesh.indices.length > 0) {
+    for (const index of mesh.indices) visit(index);
+  } else {
+    for (let i = 0; i < mesh.positions.length / 3; i += 1) visit(i);
   }
   return box;
 }

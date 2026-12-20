@@ -32,7 +32,7 @@ node dist/mcp-server.js
 npx control-playground analyze-cad path/to/airframe.step --spec spec.json
 ```
 
-3. Read `layout`, `assembly.massKg`, `assembly.centroid`, `assembly.inertiaCg`, `rotors`, and `warnings`. If `assembly.uniformDensity` is true, say so.
+3. Read `layout`, `assembly.massKg`, `assembly.centroid`, `assembly.inertiaCg`, `rotors`, and `warnings`. If `assembly.uniformDensity` is true, say so. `unitsDetected` is the source CAD unit; all geometry and inertia outputs are SI metres / kg·m². Do not pass `--units m` on STEP files — OCCT already emits millimetres.
 4. Run the stress suite and failure envelope:
 
 ```bash

@@ -105,6 +105,12 @@ export interface CadAnalysis {
   format: "step" | "stl" | "obj" | "glb";
   unitsDetected: LengthUnit;
   unitsSource: "explicit" | "heuristic" | "step-occt-mm";
+  outputUnits: {
+    length: "m";
+    mass: "kg";
+    inertia: "kg·m²";
+  };
+  unitsNote: string;
   frame: CoordinateFrame;
   layout: AircraftLayout;
   layoutEvidence: string[];
@@ -127,6 +133,7 @@ export interface CadAnalysis {
     wingCLMax: number;
   };
   warnings: string[];
+  unmatchedPartMassKeys: string[];
 }
 
 export type CadAnalyzeResult = CadAnalysis | CadError;

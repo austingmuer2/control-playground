@@ -127,7 +127,8 @@ export function runStressSuite(input: AdvisorInput): { tests: StressTestResult[]
     lqr: input.lqr,
     mpc: input.mpc,
   });
-  const tests = TESTS.map((spec) => runOne(arena, input, spec));
+  const horizonScale = input.params.mass > 4 ? Math.min(2.4, 1 + input.params.mass / 35) : 1;
+  const tests = TESTS.map((spec) => runOne(arena, input, { ...spec, horizon: spec.horizon * horizonScale }));
   return {
     tests,
     elapsedMs: nowMs() - t0,

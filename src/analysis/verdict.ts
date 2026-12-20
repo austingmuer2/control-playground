@@ -171,7 +171,15 @@ export function buildVerdict(cad: CadAnalysis, options: VerdictOptions = {}): De
     item.rank = index + 1;
   });
 
-  const suggestions = quantifySuggestions(cad, plant, twr, allocation, vtol, stress?.fixes ?? []);
+  const suggestions = quantifySuggestions(
+    cad,
+    plant,
+    twr,
+    allocation,
+    vtol,
+    stress?.fixes ?? [],
+    Boolean(stress && stress.passingTests < 4),
+  );
   const worst = chokepoints.some((item) => item.severity === "fail")
     ? "fail"
     : chokepoints.some((item) => item.severity === "warn")
@@ -203,6 +211,7 @@ function quantifySuggestions(
   allocation: AllocationReport,
   vtol: VtolReport,
   fixes: SuggestedFix[],
+  stressFailed: boolean,
 ): Array<{ id: string; change: string; why: string }> {
   const out: Array<{ id: string; change: string; why: string }> = [];
   if (twr < 1.7) {
@@ -237,6 +246,13 @@ function quantifySuggestions(
   }
   for (const fix of fixes) {
     out.push({ id: fix.id, change: fix.change, why: fix.why });
+  }
+  if (stressFailed && out.length === 0) {
+    out.push({
+      id: "retune-controllers",
+      change: `Retune PID/LQR/MPC for mass ${plant.mass.toFixed(2)} kg, inertia ${plant.inertia.toFixed(4)} kg·m², arm ${plant.armLength.toFixed(3)} m`,
+      why: "The stress suite failed, so the advisor must return at least one quantified controller or hardware change.",
+    });
   }
   return out;
 }

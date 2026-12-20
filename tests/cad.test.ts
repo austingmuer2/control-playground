@@ -80,6 +80,38 @@ describe("CAD parsers and mass properties", () => {
     expect(result.assembly.massKg).toBeCloseTo(1.4, 6);
   });
 
+  it("always converts STEP millimetres to metres even if --units m is passed", async () => {
+    const buffer = new Uint8Array(readFileSync("fixtures/cad/cube-10mm.step"));
+    const result = await analyzeCadBuffer(buffer, "cube-10mm.step", { units: "m", spec: { totalMassKg: 1 } });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.unitsDetected).toBe("mm");
+    expect(result.outputUnits.length).toBe("m");
+    expect(result.assembly.volumeM3).toBeCloseTo(1e-6, 8);
+    expect(result.warnings.some((warning) => /--units m was ignored/i.test(warning))).toBe(true);
+  });
+
+  it("warns on unmatched partMasses keys and fails when assigned mass is zero", async () => {
+    const obj = encodeObj([boxMesh("body", 0, 0, 0, 0.1, 0.1, 0.1), boxMesh("battery", 0, 0, -0.04, 0.04, 0.04, 0)]);
+    const warned = await analyzeCadBuffer(new TextEncoder().encode(obj), "parts.obj", {
+      units: "m",
+      spec: { partMasses: { BODY: 0.4, batttery: 0.2 }, totalMassKg: 0.8 },
+    });
+    expect(warned.ok).toBe(true);
+    if (!warned.ok) return;
+    expect(warned.unmatchedPartMassKeys).toContain("batttery");
+    expect(warned.warnings.some((warning) => /unmatchedPartMassKeys/.test(warning))).toBe(true);
+    expect(warned.parts.find((part) => part.name === "body")?.massKg).toBeCloseTo(0.4, 6);
+
+    const failed = await analyzeCadBuffer(new TextEncoder().encode(obj), "parts.obj", {
+      units: "m",
+      spec: { partMasses: { nope: 1.2 } },
+    });
+    expect(failed.ok).toBe(false);
+    if (failed.ok) return;
+    expect(failed.error).toMatch(/totalMassKg=0/);
+  });
+
   it("auto-detects millimetre OBJ units from model extent", async () => {
     const obj = encodeObj(quadMeshes("mm"));
     const result = await analyzeCadBuffer(new TextEncoder().encode(obj), "quad-mm.obj", { spec: { totalMassKg: 1.2 } });

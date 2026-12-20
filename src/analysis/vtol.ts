@@ -88,11 +88,12 @@ export function analyzeVtol(cad: CadAnalysis): VtolReport {
   };
 }
 
-function planformArea(part: CadAnalysis["parts"][number]): number {
+/** Planform from the two largest AABB edges so vertical tailsitter wings keep chord × span. */
+export function planformArea(part: CadAnalysis["parts"][number]): number {
   const dx = Math.max(0, part.boundingBox.max.x - part.boundingBox.min.x);
   const dy = Math.max(0, part.boundingBox.max.y - part.boundingBox.min.y);
-  const dz = Math.max(1e-6, part.boundingBox.max.z - part.boundingBox.min.z);
-  const footprint = dx * dy;
-  if (dz < 0.35 * Math.max(dx, dy)) return footprint;
-  return Math.max(footprint, part.surfaceAreaM2 * 0.5);
+  const dz = Math.max(0, part.boundingBox.max.z - part.boundingBox.min.z);
+  const projected = Math.max(dx * dy, dx * dz, dy * dz);
+  if (projected > 1e-6) return projected;
+  return Math.max(projected, part.surfaceAreaM2 * 0.5);
 }

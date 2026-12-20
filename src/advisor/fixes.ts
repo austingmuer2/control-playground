@@ -86,5 +86,15 @@ export function suggestFixes(
     });
   }
 
+  if (tests.some((test) => test.grade !== "pass") && fixes.length === 0) {
+    fixes.push({
+      id: "retune-heavy-gains",
+      title: "Retune Controllers for Airframe Mass and Inertia",
+      change: `Scale PID/LQR/MPC from mass ${input.params.mass.toFixed(2)} kg, inertia ${input.params.inertia.toFixed(4)} kg·m², arm ${input.params.armLength.toFixed(3)} m, and max thrust ${input.params.maxThrustPerRotor.toFixed(1)} N`,
+      why: `${failing.join(", ") || "The stress suite"} missed the trainer settle window. Heavy airframes need mass-conditioned altitude/attitude bandwidth rather than the 0.5 kg defaults.`,
+      apply: { gains: scaled, autoScalePid: true },
+    });
+  }
+
   return fixes;
 }

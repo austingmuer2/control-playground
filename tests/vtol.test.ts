@@ -45,4 +45,25 @@ describe("VTOL hover and wing-loading analyzer", () => {
     expect(vtol.tailsitterTipOverRisk).toMatch(/low|medium|high/);
     expect(vtol.weathercockMomentNm).toBeGreaterThan(0);
   });
+
+  it("measures vertical tailsitter wing planform from chord times span", async () => {
+    const meshes = [
+      boxMesh("body", -0.05, -0.05, -0.25, 0.05, 0.05, 0.05),
+      boxMesh("wing", -1.05, -0.02, 0.0, 1.05, 0.02, 1.0),
+      boxMesh("motor1", 0.22, -0.03, 0.08, 0.28, 0.03, 0.14),
+      boxMesh("motor2", -0.28, -0.03, 0.08, -0.22, 0.03, 0.14),
+      boxMesh("tail", -0.08, -0.03, -0.32, 0.08, 0.03, -0.24),
+    ];
+    const cad = await analyzeCadBuffer(new TextEncoder().encode(encodeObj(meshes)), "tailsitter-vertical.obj", {
+      units: "m",
+      spec: { totalMassKg: 39.7, maxThrustPerMotorN: 220, wingCLMax: 1.2 },
+    });
+    expect(cad.ok).toBe(true);
+    if (!cad.ok) return;
+    expect(cad.layout).toBe("tailsitter_vtol");
+    const vtol = analyzeVtol(cad);
+    expect(vtol.wingAreaM2).toBeGreaterThan(1.9);
+    expect(vtol.wingAreaM2).toBeLessThan(2.4);
+    expect(vtol.wingLoadingNpm2).toBeLessThan(250);
+  });
 });
