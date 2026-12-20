@@ -12,6 +12,7 @@ GitHub Pages deployment in progress on `cursor/github-pages-deploy-7169`, target
 - v2 PR: https://github.com/austingmuer2/control-playground/pull/2
 - v3 PR: https://github.com/austingmuer2/control-playground/pull/3
 - v4 PR: https://github.com/austingmuer2/control-playground/pull/4
+- Pages PR: https://github.com/austingmuer2/control-playground/pull/5
 
 ## v4 milestone checklist
 
