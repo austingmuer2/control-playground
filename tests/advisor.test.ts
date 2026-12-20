@@ -56,6 +56,32 @@ describe("design advisor", () => {
     expect(trainer.theta.kp).toBeCloseTo(DEFAULT_GAINS.theta.kp, 6);
   });
 
+  it("recommends a thrust increase, never a cut, on a 40 kg underpowered airframe", () => {
+    const params = {
+      mass: 40,
+      inertia: 8.4,
+      armLength: 0.95,
+      gravity: 9.81,
+      maxThrustPerRotor: (1.3 * 40 * 9.81) / 2,
+      minThrustPerRotor: 0,
+      linearDrag: 1.1,
+      angularDrag: 0.21,
+      maxTilt: (25 * Math.PI) / 180,
+      motorTau: 0.085,
+    };
+    const report = runDesignCheck({
+      params,
+      gains: autoScalePid(params),
+      lqr: DEFAULT_LQR_WEIGHTS,
+      mpc: DEFAULT_MPC_WEIGHTS,
+      faults: DEFAULT_FAULTS,
+    });
+    const fix = report.fixes.find((item) => item.id === "raise-thrust");
+    expect(fix).toBeDefined();
+    expect(fix!.apply.params?.maxThrustPerRotor).toBeGreaterThan(params.maxThrustPerRotor);
+    expect(fix!.change).not.toMatch(/→ 30\.0 N/);
+  });
+
   it("labels a healthy-TWR tracking miss as a Tuning Limit", () => {
     const classification = classifyDesign(3.0, [
       {

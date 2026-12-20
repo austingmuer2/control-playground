@@ -2,7 +2,7 @@ import { hoverTwr } from "../analysis/chokepoints";
 import { autoScalePid, gainsDiffer } from "./pidScale";
 import type { AdvisorInput, DesignClass, StressTestResult, SuggestedFix } from "./types";
 
-const TARGET_TWR = 1.7;
+export const TARGET_TWR = 2.0;
 
 export function suggestFixes(
   input: AdvisorInput,
@@ -17,15 +17,17 @@ export function suggestFixes(
     const neededTotal = TARGET_TWR * input.params.mass * input.params.gravity;
     const neededPerRotor = neededTotal / 2;
     if (neededPerRotor > input.params.maxThrustPerRotor + 0.05) {
-      const next = Math.min(30, Math.ceil(neededPerRotor * 10) / 10);
+      const next = Math.max(input.params.maxThrustPerRotor, Math.ceil(neededPerRotor * 10) / 10);
       const nextTwr = (2 * next) / (input.params.mass * input.params.gravity);
       const nextTilt = Math.max(input.params.maxTilt, (25 * Math.PI) / 180);
-      const nextArm = Math.min(0.45, Math.round(input.params.armLength * 1.45 * 1000) / 1000);
+      const stretchedArm = Math.round(input.params.armLength * 1.45 * 1000) / 1000;
+      const nextArm =
+        input.params.armLength < 0.45 ? Math.min(0.45, Math.max(input.params.armLength, stretchedArm)) : input.params.armLength;
       fixes.push({
         id: "raise-thrust",
         title: "Increase Max Rotor Thrust",
         change: `Increase Max Rotor Thrust: ${input.params.maxThrustPerRotor.toFixed(1)} N → ${next.toFixed(1)} N (raises Hover TWR ${twr.toFixed(2)}× → ${nextTwr.toFixed(2)}×)`,
-        why: `Hover and recovery need spare thrust. ${failing.join(", ") || "The stress suite"} saturates the current ceiling. Apply also opens Max Tilt to 25° and lengthens the arm (+45% class) so motor-loss recovery has attitude authority.`,
+        why: `Hover and recovery need spare thrust. ${failing.join(", ") || "The stress suite"} saturates the current ceiling. Apply also opens Max Tilt to 25° and, on short-arm trainers, lengthens the arm so motor-loss recovery has attitude authority.`,
         apply: {
           params: {
             maxThrustPerRotor: next,
@@ -44,7 +46,7 @@ export function suggestFixes(
         id: "reduce-mass",
         title: "Reduce Mass",
         change: `Reduce Mass: ${input.params.mass.toFixed(2)} kg → ${nextMass.toFixed(2)} kg`,
-        why: "Cutting mass raises Hover TWR without changing the motors, restoring climb and gust margin.",
+        why: "Cutting mass raises Hover TWR to the 2.0× stress-suite target without changing the motors.",
         apply: { params: { mass: nextMass } },
       });
     }
@@ -52,9 +54,11 @@ export function suggestFixes(
 
   const motorTest = tests.find((test) => test.id === "motor");
   if (motorTest && motorTest.grade !== "pass") {
-    const nextArm = Math.min(0.45, Math.round((input.params.armLength * 1.27) * 1000) / 1000);
+    const stretchedArm = Math.round(input.params.armLength * 1.27 * 1000) / 1000;
+    const nextArm =
+      input.params.armLength < 0.45 ? Math.min(0.45, Math.max(input.params.armLength, stretchedArm)) : input.params.armLength;
     if (nextArm > input.params.armLength + 0.004) {
-      const pct = Math.round(((nextArm / input.params.armLength) - 1) * 100);
+      const pct = Math.round((nextArm / input.params.armLength - 1) * 100);
       fixes.push({
         id: "extend-arm",
         title: "Extend Arm Length",

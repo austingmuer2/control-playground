@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { analyzeCadBuffer } from "../src/cad/analyze";
-import { analyzeVtol } from "../src/analysis/vtol";
+import { analyzeVtol, wingLoadingSeverity } from "../src/analysis/vtol";
+import { buildVerdict } from "../src/analysis/verdict";
+import type { CadAnalysis } from "../src/cad/types";
 import { boxMesh, encodeObj, quadMeshes } from "./helpers/meshes";
 
 describe("VTOL hover and wing-loading analyzer", () => {
@@ -65,5 +67,78 @@ describe("VTOL hover and wing-loading analyzer", () => {
     expect(vtol.wingAreaM2).toBeGreaterThan(1.9);
     expect(vtol.wingAreaM2).toBeLessThan(2.4);
     expect(vtol.wingLoadingNpm2).toBeLessThan(250);
+    expect(wingLoadingSeverity(39.7, 186, 15.9)).toBe("pass");
+    expect(wingLoadingSeverity(39.7, 246, 18.3)).toBe("warn");
+    expect(wingLoadingSeverity(3.2, 190, 16)).toBe("fail");
+  });
+
+  it("recommends a quantified pusher thrust increase when cruise T/W is weak", () => {
+    const cad = quadplaneCad(40, 55);
+    const verdict = buildVerdict(cad, { includeStress: false, includeEnvelope: false });
+    expect(verdict.chokepoints.some((item) => item.id === "pusher")).toBe(true);
+    const fix = verdict.suggestions.find((item) => item.id === "raise-pusher-thrust");
+    expect(fix).toBeDefined();
+    expect(fix!.change).toMatch(/55\.0 N → 1\d\d/);
   });
 });
+
+function quadplaneCad(massKg: number, pusherMaxThrustN: number): CadAnalysis {
+  return {
+    ok: true,
+    source: "quadplane-weak-pusher",
+    format: "stl",
+    unitsDetected: "m",
+    unitsSource: "explicit",
+    outputUnits: { length: "m", mass: "kg", inertia: "kg·m²" },
+    unitsNote: "SI",
+    frame: "z-up",
+    layout: "quadplane_vtol",
+    layoutEvidence: ["synthetic"],
+    parts: [
+      {
+        name: "wing",
+        role: "wing",
+        triangleCount: 12,
+        boundingBox: { min: { x: -1.6, y: -0.25, z: 0 }, max: { x: 1.6, y: 0.25, z: 0.04 } },
+        surfaceAreaM2: 1.8,
+        signedVolumeM3: 0.03,
+        volumeM3: 0.03,
+        centroid: { x: 0, y: 0, z: 0.02 },
+        inertiaCg: [
+          [1, 0, 0],
+          [0, 1, 0],
+          [0, 0, 1],
+        ],
+        massKg: 8,
+      },
+    ],
+    assembly: {
+      massKg,
+      volumeM3: 0.2,
+      centroid: { x: 0, y: 0, z: 0 },
+      inertiaCg: [
+        [8, 0, 0],
+        [0, 8, 0],
+        [0, 0, 8],
+      ],
+      boundingBox: { min: { x: -1.6, y: -0.4, z: -0.2 }, max: { x: 1.6, y: 0.4, z: 0.2 } },
+      uniformDensity: false,
+      densityKgM3: null,
+    },
+    rotors: [
+      { name: "motor1", position: { x: 0.7, y: 0.7, z: 0 }, spin: 1 },
+      { name: "motor2", position: { x: -0.7, y: 0.7, z: 0 }, spin: -1 },
+      { name: "motor3", position: { x: -0.7, y: -0.7, z: 0 }, spin: 1 },
+      { name: "motor4", position: { x: 0.7, y: -0.7, z: 0 }, spin: -1 },
+    ],
+    propulsion: {
+      maxThrustPerMotorN: 220,
+      propDiameterM: 0.5,
+      escTauS: 0.035,
+      pusherMaxThrustN,
+      wingCLMax: 1.2,
+    },
+    warnings: [],
+    unmatchedPartMassKeys: [],
+  };
+}

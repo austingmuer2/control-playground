@@ -12,6 +12,8 @@ export interface VtolReport {
   pusherThrustToWeight: number | null;
   tailsitterTipOverRisk: "low" | "medium" | "high" | null;
   weathercockMomentNm: number | null;
+  wingLoadingWarnNpm2: number;
+  wingLoadingFailNpm2: number;
   notes: string[];
 }
 
@@ -34,6 +36,8 @@ export function analyzeVtol(cad: CadAnalysis): VtolReport {
       pusherThrustToWeight: null,
       tailsitterTipOverRisk: null,
       weathercockMomentNm: null,
+      wingLoadingWarnNpm2: 120,
+      wingLoadingFailNpm2: 180,
       notes: ["Layout is not a VTOL wing configuration; wing-loading checks skipped."],
     };
   }
@@ -72,6 +76,7 @@ export function analyzeVtol(cad: CadAnalysis): VtolReport {
     notes.push(`6 m/s hover crosswind weathercock moment ${weathercockMomentNm.toFixed(2)} N·m.`);
   }
 
+  const thresholds = wingLoadingThresholds(cad.assembly.massKg);
   return {
     applicable: true,
     layout: cad.layout,
@@ -84,8 +89,26 @@ export function analyzeVtol(cad: CadAnalysis): VtolReport {
     pusherThrustToWeight,
     tailsitterTipOverRisk,
     weathercockMomentNm,
+    wingLoadingWarnNpm2: thresholds.warn,
+    wingLoadingFailNpm2: thresholds.fail,
     notes,
   };
+}
+
+export function wingLoadingThresholds(massKg: number): { warn: number; fail: number } {
+  if (massKg >= 10) return { warn: 220, fail: 300 };
+  return { warn: 120, fail: 180 };
+}
+
+export function wingLoadingSeverity(
+  massKg: number,
+  wingLoadingNpm2: number,
+  stallSpeedMs: number,
+): "pass" | "warn" | "fail" {
+  const thresholds = wingLoadingThresholds(massKg);
+  if (wingLoadingNpm2 > thresholds.fail || stallSpeedMs > 23) return "fail";
+  if (wingLoadingNpm2 > thresholds.warn || stallSpeedMs > 19) return "warn";
+  return "pass";
 }
 
 /** Planform from the two largest AABB edges so vertical tailsitter wings keep chord × span. */

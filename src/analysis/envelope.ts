@@ -55,7 +55,7 @@ export function sweepFailureEnvelope(params: QuadParams, options: EnvelopeOption
 
 function envelopeAxes(params: QuadParams): Array<{ axis: EnvelopeAxis; unit: string; lo: number; hi: number }> {
   return [
-    { axis: "gustMs", unit: "m/s", lo: 0, hi: 14 },
+    { axis: "gustMs", unit: "m/s", lo: 0, hi: 25 },
     { axis: "payloadKg", unit: "kg", lo: 0, hi: Math.max(2.5, 0.5 * params.mass) },
     { axis: "batterySag", unit: "fraction", lo: 0, hi: 0.6 },
     { axis: "motorLoss", unit: "fraction", lo: 0, hi: 0.8 },

@@ -1,11 +1,12 @@
 import { runDesignCheck } from "../advisor";
+import { TARGET_TWR } from "../advisor/fixes";
 import type { SuggestedFix } from "../advisor/types";
 import type { CadAnalysis } from "../cad/types";
 import { hoverTwr } from "./chokepoints";
 import { advisorFromCad, cadToPlant } from "./airframe";
 import { analyzeAllocation, type AllocationReport } from "./allocation";
 import { sweepFailureEnvelope, type EnvelopeReport } from "./envelope";
-import { analyzeVtol, type VtolReport } from "./vtol";
+import { analyzeVtol, wingLoadingSeverity, type VtolReport } from "./vtol";
 
 export type VerdictGrade = "pass" | "warn" | "fail";
 
@@ -103,24 +104,26 @@ export function buildVerdict(cad: CadAnalysis, options: VerdictOptions = {}): De
   }
 
   if (vtol.applicable) {
-    if (vtol.wingLoadingNpm2 > 120) {
+    const wingGrade = wingLoadingSeverity(cad.assembly.massKg, vtol.wingLoadingNpm2, vtol.stallSpeedMs);
+    if (wingGrade !== "pass") {
       chokepoints.push({
         id: "wing-loading",
         rank: 0,
-        severity: vtol.wingLoadingNpm2 > 180 ? "fail" : "warn",
+        severity: wingGrade,
         title: "Wing loading",
         detail: "High wing loading raises stall speed and shrinks the transition corridor.",
         metric: `${vtol.wingLoadingNpm2.toFixed(1)} N/m² · Vstall ${vtol.stallSpeedMs.toFixed(1)} m/s`,
       });
     }
     if (vtol.layout === "quadplane_vtol" && (vtol.pusherThrustToWeight ?? 0) < 0.25) {
+      const pusherTwr = vtol.pusherThrustToWeight ?? 0;
       chokepoints.push({
         id: "pusher",
         rank: 0,
-        severity: "warn",
+        severity: pusherTwr < 0.15 ? "fail" : "warn",
         title: "Pusher thrust-to-weight",
         detail: "Quadplane transition needs spare pusher thrust above drag at Vstall.",
-        metric: `${(vtol.pusherThrustToWeight ?? 0).toFixed(2)}`,
+        metric: `${pusherTwr.toFixed(2)}`,
       });
     }
     if (vtol.tailsitterTipOverRisk === "high") {
@@ -146,20 +149,20 @@ export function buildVerdict(cad: CadAnalysis, options: VerdictOptions = {}): De
     });
   }
 
-  if (stress && stress.classification === "Hardware Choke Point") {
+  if (stress && stress.passingTests === 0) {
     chokepoints.push({
       id: "stress",
       rank: 0,
       severity: "fail",
       title: "Headless stress suite",
-      detail: "The 4-test Design Check classified this airframe as a hardware choke point.",
-      metric: `${stress.passingTests}/4`,
+      detail: "The 4-test Design Check passed none of the stress cases.",
+      metric: "0/4",
     });
-  } else if (stress && stress.passingTests < 4) {
+  } else if (stress && (stress.classification === "Hardware Choke Point" || stress.passingTests < 4)) {
     chokepoints.push({
       id: "stress",
       rank: 0,
-      severity: "warn",
+      severity: stress.classification === "Hardware Choke Point" ? "fail" : "warn",
       title: "Headless stress suite",
       detail: stress.classification,
       metric: `${stress.passingTests}/4`,
@@ -214,13 +217,16 @@ function quantifySuggestions(
   stressFailed: boolean,
 ): Array<{ id: string; change: string; why: string }> {
   const out: Array<{ id: string; change: string; why: string }> = [];
-  if (twr < 1.7) {
-    const needed = (1.7 * cad.assembly.massKg * 9.81) / Math.max(1, allocation.rotorCount);
-    out.push({
-      id: "raise-motor-thrust",
-      change: `Increase max thrust per motor: ${cad.propulsion.maxThrustPerMotorN.toFixed(1)} N → ${Math.ceil(needed * 10) / 10} N (target hover TWR 1.70× from ${twr.toFixed(2)}×)`,
-      why: "Spare hover thrust is the first-order fix for gust, sag, and climb recovery.",
-    });
+  if (twr < TARGET_TWR) {
+    const needed = (TARGET_TWR * cad.assembly.massKg * 9.81) / Math.max(1, allocation.rotorCount);
+    const next = Math.max(cad.propulsion.maxThrustPerMotorN, Math.ceil(needed * 10) / 10);
+    if (next > cad.propulsion.maxThrustPerMotorN + 0.05) {
+      out.push({
+        id: "raise-motor-thrust",
+        change: `Increase max thrust per motor: ${cad.propulsion.maxThrustPerMotorN.toFixed(1)} N → ${next.toFixed(1)} N (target hover TWR 2.00× from ${twr.toFixed(2)}×)`,
+        why: "Spare hover thrust is the first-order fix for gust, sag, and climb recovery.",
+      });
+    }
   }
   if (cad.layout === "quadrotor") {
     out.push({
@@ -229,23 +235,39 @@ function quantifySuggestions(
       why: "A hex can still span the CG after one motor loss; a quad cannot.",
     });
   }
-  if (vtol.applicable && vtol.stallSpeedMs > 14) {
-    const targetArea = (cad.assembly.massKg * 9.81) / 90;
+  if (vtol.applicable && wingLoadingSeverity(cad.assembly.massKg, vtol.wingLoadingNpm2, vtol.stallSpeedMs) !== "pass") {
+    const targetLoading = cad.assembly.massKg >= 10 ? 180 : 90;
+    const targetArea = (cad.assembly.massKg * 9.81) / targetLoading;
     out.push({
       id: "grow-wing",
-      change: `Increase wing planform area: ${vtol.wingAreaM2.toFixed(3)} m² → ${targetArea.toFixed(3)} m² (target wing loading 90 N/m²)`,
+      change: `Increase wing planform area: ${vtol.wingAreaM2.toFixed(3)} m² → ${targetArea.toFixed(3)} m² (target wing loading ${targetLoading} N/m²)`,
       why: "Lower wing loading cuts Vstall and widens the VTOL transition corridor.",
+    });
+  }
+  if (vtol.layout === "quadplane_vtol" && (vtol.pusherThrustToWeight ?? 0) < 0.25) {
+    const weight = cad.assembly.massKg * 9.81;
+    const next = Math.max(cad.propulsion.pusherMaxThrustN, Math.ceil(0.3 * weight * 10) / 10);
+    out.push({
+      id: "raise-pusher-thrust",
+      change: `Increase pusher max thrust: ${cad.propulsion.pusherMaxThrustN.toFixed(1)} N → ${next.toFixed(1)} N (target pusher T/W 0.30 from ${(vtol.pusherThrustToWeight ?? 0).toFixed(2)})`,
+      why: "Quadplane transition needs pusher T/W of at least 0.30 so cruise can clear stall and drag.",
     });
   }
   if (plant.motorTau > 0.045) {
     out.push({
-      id: "faster-esc",
-      change: `Reduce ESC lag τ: ${(plant.motorTau * 1000).toFixed(0)} ms → 35 ms`,
+      id: "reduce-lag",
+      change: `Reduce ESC Lag τ_m: ${(plant.motorTau * 1000).toFixed(0)} ms → 35 ms`,
       why: "Shorter motor lag restores attitude-loop phase margin in the 240 Hz plant.",
     });
   }
   for (const fix of fixes) {
     out.push({ id: fix.id, change: fix.change, why: fix.why });
+  }
+  const seen = new Set<string>();
+  for (let i = out.length - 1; i >= 0; i -= 1) {
+    const key = out[i]!.id === "faster-esc" ? "reduce-lag" : out[i]!.id;
+    if (seen.has(key)) out.splice(i, 1);
+    else seen.add(key);
   }
   if (stressFailed && out.length === 0) {
     out.push({
