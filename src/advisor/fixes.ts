@@ -1,0 +1,90 @@
+import { hoverTwr } from "../analysis/chokepoints";
+import { autoScalePid, gainsDiffer } from "./pidScale";
+import type { AdvisorInput, DesignClass, StressTestResult, SuggestedFix } from "./types";
+
+const TARGET_TWR = 1.7;
+
+export function suggestFixes(
+  input: AdvisorInput,
+  classification: DesignClass,
+  tests: StressTestResult[],
+): SuggestedFix[] {
+  const fixes: SuggestedFix[] = [];
+  const twr = hoverTwr(input.params);
+  const failing = tests.filter((test) => test.grade !== "pass").map((test) => test.name);
+
+  if (twr < TARGET_TWR) {
+    const neededTotal = TARGET_TWR * input.params.mass * input.params.gravity;
+    const neededPerRotor = neededTotal / 2;
+    if (neededPerRotor > input.params.maxThrustPerRotor + 0.05) {
+      const next = Math.min(30, Math.ceil(neededPerRotor * 10) / 10);
+      const nextTwr = (2 * next) / (input.params.mass * input.params.gravity);
+      const nextTilt = Math.max(input.params.maxTilt, (25 * Math.PI) / 180);
+      const nextArm = Math.min(0.45, Math.round(input.params.armLength * 1.45 * 1000) / 1000);
+      fixes.push({
+        id: "raise-thrust",
+        title: "Increase Max Rotor Thrust",
+        change: `Increase Max Rotor Thrust: ${input.params.maxThrustPerRotor.toFixed(1)} N → ${next.toFixed(1)} N (raises Hover TWR ${twr.toFixed(2)}× → ${nextTwr.toFixed(2)}×)`,
+        why: `Hover and recovery need spare thrust. ${failing.join(", ") || "The stress suite"} saturates the current ceiling. Apply also opens Max Tilt to 25° and lengthens the arm (+45% class) so motor-loss recovery has attitude authority.`,
+        apply: {
+          params: {
+            maxThrustPerRotor: next,
+            maxTilt: nextTilt,
+            armLength: nextArm,
+            motorTau: Math.min(input.params.motorTau, 0.035),
+          },
+          autoScalePid: true,
+        },
+      });
+    }
+    const massForTarget = (2 * input.params.maxThrustPerRotor) / (TARGET_TWR * input.params.gravity);
+    if (massForTarget < input.params.mass - 0.02) {
+      const nextMass = Math.max(0.15, Math.round(massForTarget * 100) / 100);
+      fixes.push({
+        id: "reduce-mass",
+        title: "Reduce Mass",
+        change: `Reduce Mass: ${input.params.mass.toFixed(2)} kg → ${nextMass.toFixed(2)} kg`,
+        why: "Cutting mass raises Hover TWR without changing the motors, restoring climb and gust margin.",
+        apply: { params: { mass: nextMass } },
+      });
+    }
+  }
+
+  const motorTest = tests.find((test) => test.id === "motor");
+  if (motorTest && motorTest.grade !== "pass") {
+    const nextArm = Math.min(0.45, Math.round((input.params.armLength * 1.27) * 1000) / 1000);
+    if (nextArm > input.params.armLength + 0.004) {
+      const pct = Math.round(((nextArm / input.params.armLength) - 1) * 100);
+      fixes.push({
+        id: "extend-arm",
+        title: "Extend Arm Length",
+        change: `Extend Arm Length: ${input.params.armLength.toFixed(2)} m → ${nextArm.toFixed(2)} m (+${pct}% pitch authority for motor-loss recovery)`,
+        why: "A longer arm raises available torque for the same differential thrust, which helps the 35% motor-loss test.",
+        apply: { params: { armLength: nextArm } },
+      });
+    }
+  }
+
+  if (input.params.motorTau > 0.04) {
+    fixes.push({
+      id: "reduce-lag",
+      title: "Reduce ESC Lag τ_m",
+      change: `Reduce ESC Lag τ_m: ${(input.params.motorTau * 1000).toFixed(0)} ms → 35 ms`,
+      why: "Shorter motor lag restores attitude-loop phase margin, which the sag and motor-loss tests exercise.",
+      apply: { params: { motorTau: 0.035 } },
+    });
+  }
+
+  const scaled = autoScalePid(input.params);
+  if (classification !== "Healthy Design" && gainsDiffer(input.gains, scaled)) {
+    fixes.push({
+      id: "autoscale-pid",
+      title: "Auto-Scale PID for Current Airframe",
+      change: "Auto-Scale PID for Current Airframe",
+      why: "Rescales Kp/Ki/Kd from mass, inertia, arm length, and gravity so the cascade matches the current plant instead of the trainer defaults.",
+      apply: { gains: scaled, autoScalePid: true },
+    });
+  }
+
+  return fixes;
+}
