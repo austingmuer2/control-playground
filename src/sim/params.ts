@@ -15,7 +15,12 @@ export const DEFAULT_PARAMS: QuadParams = {
   linearDrag: 0.12,
   angularDrag: 0.008,
   maxTilt: (25 * Math.PI) / 180,
+  motorTau: 0,
 };
+
+export function cloneParams(params: QuadParams): QuadParams {
+  return { ...params };
+}
 
 export const PHYSICS_HZ = 240;
 export const PHYSICS_DT = 1 / PHYSICS_HZ;

@@ -33,6 +33,8 @@ export interface QuadParams {
   linearDrag: number;
   angularDrag: number;
   maxTilt: number;
+  /** First-order ESC/motor lag time constant (seconds). 0 disables lag. */
+  motorTau: number;
 }
 
 export interface Accel {

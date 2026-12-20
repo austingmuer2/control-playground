@@ -1,3 +1,4 @@
+import { Mulberry32 } from "../math/prng";
 import type { WindForce } from "./types";
 
 export interface GustConfig {
@@ -24,6 +25,14 @@ export class WindModel {
   private active = false;
   private fx = 0;
   private fz = 0;
+  private steadyFx = 0;
+  private steadyFz = 0;
+  private turbulence = 0;
+  private ouX = 0;
+  private ouZ = 0;
+  private storm = false;
+  private stormTimer = 0;
+  private rng = new Mulberry32(1);
 
   trigger(strength: number, directionRad: number, decayTau = DEFAULT_GUST.decayTau): void {
     this.strength = Math.max(0, strength);
@@ -34,25 +43,67 @@ export class WindModel {
     this.applyForce();
   }
 
+  setSteady(fx: number, fz: number): void {
+    this.steadyFx = fx;
+    this.steadyFz = fz;
+    this.applyForce();
+  }
+
+  setTurbulence(sigma: number, seed = 1): void {
+    this.turbulence = Math.max(0, sigma);
+    this.rng.reset(seed);
+    this.ouX = 0;
+    this.ouZ = 0;
+  }
+
+  setStorm(enabled: boolean, seed = 7): void {
+    this.storm = enabled;
+    this.stormTimer = 0;
+    this.rng.reset(seed);
+  }
+
   clear(): void {
     this.active = false;
     this.age = 0;
     this.strength = 0;
     this.fx = 0;
     this.fz = 0;
+    this.steadyFx = 0;
+    this.steadyFz = 0;
+    this.turbulence = 0;
+    this.ouX = 0;
+    this.ouZ = 0;
+    this.storm = false;
+    this.stormTimer = 0;
   }
 
   step(dt: number): void {
-    if (!this.active) {
-      this.fx = 0;
-      this.fz = 0;
-      return;
+    if (this.storm) {
+      this.stormTimer += dt;
+      if (this.stormTimer > 0.85) {
+        this.stormTimer = 0;
+        const dir = this.rng.next() * Math.PI * 2;
+        this.trigger(2.2 + 2.4 * this.rng.next(), dir, 0.4);
+      }
     }
-    this.age += dt;
+    if (this.turbulence > 0) {
+      const tau = 0.45;
+      const decay = Math.exp(-dt / tau);
+      const kick = this.turbulence * Math.sqrt(Math.max(0, 1 - decay * decay));
+      this.ouX = decay * this.ouX + kick * this.rng.gaussian();
+      this.ouZ = decay * this.ouZ + kick * this.rng.gaussian();
+    } else {
+      this.ouX = 0;
+      this.ouZ = 0;
+    }
+    if (this.active) {
+      this.age += dt;
+      if (this.strength * Math.exp(-this.age / this.decayTau) < 1e-3) {
+        this.active = false;
+        this.strength = 0;
+      }
+    }
     this.applyForce();
-    if (this.magnitude() < 1e-3) {
-      this.clear();
-    }
   }
 
   force(): WindForce {
@@ -86,13 +137,14 @@ export class WindModel {
   }
 
   private applyForce(): void {
-    if (!this.active) {
-      this.fx = 0;
-      this.fz = 0;
-      return;
+    let gx = 0;
+    let gz = 0;
+    if (this.active) {
+      const mag = this.strength * Math.exp(-this.age / this.decayTau);
+      gx = mag * Math.cos(this.directionRad);
+      gz = mag * Math.sin(this.directionRad);
     }
-    const mag = this.strength * Math.exp(-this.age / this.decayTau);
-    this.fx = mag * Math.cos(this.directionRad);
-    this.fz = mag * Math.sin(this.directionRad);
+    this.fx = gx + this.steadyFx + this.ouX;
+    this.fz = gz + this.steadyFz + this.ouZ;
   }
 }
