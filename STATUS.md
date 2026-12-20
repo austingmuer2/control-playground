@@ -40,7 +40,7 @@ v3 AI-first headless engine in progress on `cursor/v3-ai-first-headless-engine-e
 
 ## Verification
 
-- `npm run typecheck`, `npm run lint`, `npm test` (62/62), and `npm run build` after the real-airframe bugfix pass.
+- `npm run typecheck`, `npm run lint`, `npm test` (62/62), and `npm run build` after the 120 Hz stress-suite polish.
 - Replay viewer: default sandbox remains intact; `?mode=replay` shows the Verdict Banner and hides sliders until Manual Sandbox is opened.
 
 ## Key technical decisions

@@ -122,7 +122,7 @@ export function runStressSuite(input: AdvisorInput): { tests: StressTestResult[]
     params: input.params,
     controllers: ["pid", "lqr", "mpc"],
     seed: 21,
-    dt: 1 / 50,
+    dt: 1 / 120,
     gains: input.gains,
     lqr: input.lqr,
     mpc: input.mpc,

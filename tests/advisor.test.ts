@@ -19,11 +19,11 @@ function inputFor(params = DEFAULT_PARAMS, gains = DEFAULT_GAINS) {
 }
 
 describe("design advisor", () => {
-  it("runs the 4-test Stress Suite in under 500 ms on the trainer", () => {
+  it("runs the 4-test Stress Suite in under 1500 ms on the trainer", () => {
     const report = runDesignCheck(inputFor());
     expect(report.tests).toHaveLength(4);
     expect(report.tests.map((test) => test.id)).toEqual(["nominal", "gust", "sag", "motor"]);
-    expect(report.elapsedMs).toBeLessThan(500);
+    expect(report.elapsedMs).toBeLessThan(1500);
     expect(report.classification).toBe("Healthy Design");
     expect(report.passingTests).toBe(4);
   });
