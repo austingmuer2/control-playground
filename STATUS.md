@@ -2,7 +2,7 @@
 
 ## Current stage
 
-v2 PR in progress on `cursor/v2-prototyping-bench-arena-d1be`, targeting `cursor/v1-quadrotor-pid-sandbox-b765` so `main` stays untouched until Austin merges PR #1.
+v2 PR ready for review on `cursor/v2-prototyping-bench-arena-d1be`, targeting `cursor/v1-quadrotor-pid-sandbox-b765` so `main` stays untouched until Austin merges PR #1.
 
 ## Repo
 
@@ -21,8 +21,8 @@ v2 PR in progress on `cursor/v2-prototyping-bench-arena-d1be`, targeting `cursor
 - [x] Overlay vehicles/trails, rolling plots, live comparison table
 - [x] Fault injection: motor loss, ESC lag, battery sag, sensor lag/noise, GPS dropout
 - [x] Challenge presets and shareable scenario URLs
-- [ ] `npm run typecheck`, `npm run lint`, `npm test`, and `npm run build` passing
-- [ ] Browser smoke of Arena + faults
+- [x] `npm run typecheck`, `npm run lint`, `npm test`, and `npm run build` passing
+- [x] Browser smoke of Arena + faults
 
 ## v1 milestone checklist
 
@@ -30,13 +30,18 @@ v2 PR in progress on `cursor/v2-prototyping-bench-arena-d1be`, targeting `cursor
 - [x] TypeScript + Vite + Canvas 2D + Vitest, zero runtime dependencies
 - [x] Planar 2D quadrotor PID sandbox (PR #1)
 
+## Verification
+
+- `npm ci`, `npm run typecheck`, `npm run lint`, `npm test` (34/34), and `npm run build` passed with zero errors.
+- Headless browser smoke: Arena overlay with PID + LQR + MPC, vehicle presets, chokepoint Fail on the underpowered rig, fault injection, challenge presets, plots, comparison table, and Copy Scenario Link. Console was clean.
+
 ## Key technical decisions
 
 - World frame is +x right, +z up; tilt θ is positive counter-clockwise.
 - Physics remains classical RK4 at 240 Hz; MPC runs at 40 Hz with ZOH.
 - LQR/LQI and MPC linearize about hover from the live `(m, L, I, g)` parameters.
 - Faults and wind are applied identically to every active controller in lockstep.
-- Controllers consume estimated measurements when sensor faults are enabled.
+- Sensor lag uses command-history replay; GPS dropout uses model dead-reckoning.
 - URL query params serialize the active scenario; nothing is published without approval.
 
 ## Open blockers / next steps
