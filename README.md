@@ -1,15 +1,19 @@
 # Control Playground
 
-AI-first aircraft design-validation tool. Give an agent this repo and a 3D CAD file (`.step`, `.stp`, `.stl`, `.obj`, or `.glb`) to extract mass/CG/inertia, detect physical chokepoints, run headless stress tests and failure-envelope sweeps, get quantified design fixes, and open a visual replay link.
+AI-first aircraft design-validation tool. Give an agent this repo and a 3D CAD file (`.step`, `.stp`, `.stl`, `.obj`, or `.glb`) to extract mass/CG/inertia, detect physical chokepoints, run deterministic VTOL pre-flight geometry checks, headless stress tests and failure-envelope sweeps, get quantified design fixes, diff CAD revisions, and open a visual replay link.
 
-v3 keeps the v2.1 PID / LQR / MPC Arena and Design Advisor, and adds a STEP/mesh CAD analyzer, CLI, stdio MCP server, and a simplified replay viewer.
+v4 keeps the v3 CAD analyzer, CLI, MCP server, and replay viewer, and adds empty vs loaded static pitch margin, 3D prop clearance, wing-in-hover gust loads, and a `compare` command.
 
 ## Features
 
 - STEP import through OpenCASCADE WASM (`occt-import-js`) plus pure-TS STL, OBJ, and GLB parsers
 - Per-part volume, centroid, and 3×3 inertia, shifted to the assembly CG
-- Layout detection for quadrotor, hexrotor, octorotor, quadplane VTOL, and tailsitter VTOL
+- Layout detection for quadrotor, hexrotor, octorotor, quadplane VTOL, tailsitter VTOL, and fixed-wing
+- Empty vs loaded CG and static pitch stability margin from CAD wing/tail geometry
+- 3D prop-to-wing / prop-to-airframe / pusher-to-ground clearance, including rotated props
+- Wing-in-hover crosswind gust drag and pitching/weathercock torque on winged VTOL layouts
 - 3D control allocation, motor-out survivability, VTOL wing loading, and 240 Hz failure-envelope sweeps
+- `compare` CLI and `compare_revisions` MCP tool for deterministic CAD revision diffs
 - Headless CLI and MCP tools for Codex, Claude Code, Cursor, or any MCP/CLI agent
 - `?mode=replay` viewer with a Verdict Banner; full v2.1 sandbox stays in the Manual Sandbox drawer
 
@@ -25,6 +29,7 @@ CLI / MCP:
 ```bash
 npm run build:cli
 npx control-playground analyze-cad fixtures/cad/quad-layout.step --spec fixtures/cad/quad-spec.json
+npx control-playground compare fixtures/cad/quad-layout.step fixtures/cad/quad-layout.step --markdown
 node dist/mcp-server.js
 ```
 
@@ -77,8 +82,8 @@ claude mcp add control-playground -- node dist/mcp-server.js
 
 | Path | Role |
 | --- | --- |
-| `src/cad/` | STEP/STL/OBJ/GLB import, mass properties, layout detection |
-| `src/analysis/` | Allocation, VTOL, failure envelope, verdict |
+| `src/cad/` | STEP/STL/OBJ/GLB import, mass properties, layout, stability, clearance |
+| `src/analysis/` | Allocation, VTOL, hover gust aero, failure envelope, compare, verdict |
 | `src/cli/` | Headless JSON CLI |
 | `src/mcp/` | Stdio MCP server |
 | `src/sim/` | Plant, actuators, sensors, faults, lockstep runner, presets |

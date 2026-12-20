@@ -2,7 +2,9 @@ import { runDesignCheck } from "../advisor";
 import { TARGET_TWR } from "../advisor/fixes";
 import { realisticEscTauS } from "../advisor/scaleControllers";
 import type { SuggestedFix } from "../advisor/types";
-import type { CadAnalysis } from "../cad/types";
+import { analyzeClearance, clearanceSeverity } from "../cad/clearance";
+import { analyzeStability, evaluateBaySwap, marginGrade, recommendCgShift } from "../cad/stability";
+import type { CadAnalysis, ClearanceReport, StabilityReport } from "../cad/types";
 import { hoverTwr } from "./chokepoints";
 import { advisorFromCad, cadToPlant } from "./airframe";
 import { analyzeAllocation, type AllocationReport } from "./allocation";
@@ -27,6 +29,8 @@ export interface DesignVerdict {
   hoverTwr: number;
   allocation: AllocationReport;
   vtol: VtolReport;
+  stability: StabilityReport | null;
+  clearance: ClearanceReport | null;
   envelope: EnvelopeReport | null;
   stress: ReturnType<typeof runDesignCheck> | null;
   chokepoints: RankedChokepoint[];
@@ -44,6 +48,8 @@ export function buildVerdict(cad: CadAnalysis, options: VerdictOptions = {}): De
   const plant = cadToPlant(cad);
   const allocation = analyzeAllocation(cad);
   const vtol = analyzeVtol(cad);
+  const stability = cad.stability ?? analyzeStability(cad);
+  const clearance = cad.clearance ?? analyzeClearance(cad);
   const twr = hoverTwr(plant);
   const includeStress = options.includeStress ?? true;
   const includeEnvelope = options.includeEnvelope ?? false;
@@ -139,6 +145,45 @@ export function buildVerdict(cad: CadAnalysis, options: VerdictOptions = {}): De
     }
   }
 
+  if (stability?.applicable) {
+    const loadedGrade = marginGrade(stability.loadedStaticMarginPct);
+    const emptyGrade = marginGrade(stability.emptyStaticMarginPct);
+    const worstMargin = Math.min(stability.loadedStaticMarginPct, stability.emptyStaticMarginPct);
+    const worstGrade = loadedGrade === "fail" || emptyGrade === "fail" ? "fail" : loadedGrade === "warn" || emptyGrade === "warn" ? "warn" : "pass";
+    if (worstGrade !== "pass") {
+      chokepoints.push({
+        id: "static-margin",
+        rank: 0,
+        severity: worstGrade,
+        title: "Static pitch stability margin",
+        detail:
+          worstMargin <= 0
+            ? "Loaded or empty CG is at or behind the neutral point (pitch-unstable)."
+            : worstMargin < 5
+              ? "Static margin is below 5% MAC (marginal)."
+              : "Static margin is above 35% MAC (excessively nose-heavy).",
+        metric: `loaded ${stability.loadedStaticMarginPct.toFixed(1)}% MAC · empty ${stability.emptyStaticMarginPct.toFixed(1)}% MAC`,
+      });
+    }
+  }
+
+  const clearGrade = clearance ? clearanceSeverity(clearance) : null;
+  if (clearGrade && clearGrade !== "pass") {
+    chokepoints.push({
+      id: "prop-clearance",
+      rank: 0,
+      severity: clearGrade,
+      title: "Propeller clearance",
+      detail:
+        (clearance?.minPropAirframeClearanceM ?? 1) <= 0
+          ? "A lift prop disc intersects nearby airframe structure."
+          : (clearance?.pusherGroundClearanceM ?? 1) < 0.05
+            ? "Pusher ground clearance is below 5 cm."
+            : "Prop-to-airframe or pusher ground clearance is tight.",
+      metric: `prop ${clearance?.minPropAirframeClearanceM?.toFixed(3) ?? "n/a"} m · pusher ground ${clearance?.pusherGroundClearanceM?.toFixed(3) ?? "n/a"} m`,
+    });
+  }
+
   if (cad.assembly.uniformDensity) {
     chokepoints.push({
       id: "uniform-density",
@@ -181,6 +226,8 @@ export function buildVerdict(cad: CadAnalysis, options: VerdictOptions = {}): De
     twr,
     allocation,
     vtol,
+    stability,
+    clearance,
     stress?.fixes ?? [],
     Boolean(stress && stress.passingTests < 4),
   );
@@ -200,6 +247,8 @@ export function buildVerdict(cad: CadAnalysis, options: VerdictOptions = {}): De
     hoverTwr: twr,
     allocation,
     vtol,
+    stability,
+    clearance,
     envelope,
     stress,
     chokepoints,
@@ -214,10 +263,47 @@ function quantifySuggestions(
   twr: number,
   allocation: AllocationReport,
   vtol: VtolReport,
+  stability: StabilityReport | null,
+  clearance: ClearanceReport | null,
   fixes: SuggestedFix[],
   stressFailed: boolean,
 ): Array<{ id: string; change: string; why: string }> {
   const out: Array<{ id: string; change: string; why: string }> = [];
+  if (stability?.applicable) {
+    const shift = recommendCgShift(stability);
+    if (shift) {
+      out.push({
+        id: "shift-cg",
+        change: `Shift CG by Δx = ${shift.deltaXCm.toFixed(1)} cm along the longitudinal axis (target static margin ${shift.targetMarginPct}% MAC)`,
+        why: `${shift.reason} Loaded SM ${stability.loadedStaticMarginPct.toFixed(1)}% MAC, empty SM ${stability.emptyStaticMarginPct.toFixed(1)}% MAC, NP ${stability.neutralPointMacPct.toFixed(1)}% MAC.`,
+      });
+    }
+    const swap = evaluateBaySwap(cad, stability);
+    if (swap.possible && swap.fixesMargin) {
+      out.push({
+        id: "swap-battery-payload",
+        change: `Swap battery and payload bays: ${swap.detail}`,
+        why: "Exchanging the battery and payload X stations restores loaded/empty static margin without changing total mass.",
+      });
+    }
+  }
+  if (clearance?.applicable && clearanceSeverity(clearance) !== "pass") {
+    if (clearance.maxSafePropDiameterM !== null && clearance.maxSafePropDiameterM + 1e-4 < cad.propulsion.propDiameterM) {
+      out.push({
+        id: "shrink-prop",
+        change: `Reduce lift prop diameter: ${cad.propulsion.propDiameterM.toFixed(3)} m → ${Math.max(0.05, clearance.maxSafePropDiameterM - 0.03).toFixed(3)} m (max safe ${clearance.maxSafePropDiameterM.toFixed(3)} m before airframe contact)`,
+        why: "Prop-to-airframe clearance is at or below the 3 cm warning band.",
+      });
+    }
+    if (clearance.pusherGroundClearanceM !== null && clearance.pusherGroundClearanceM < 0.12) {
+      const need = 0.12 - clearance.pusherGroundClearanceM;
+      out.push({
+        id: "raise-pusher",
+        change: `Raise the pusher or lengthen landing gear by ${ (need * 100).toFixed(1)} cm to restore ≥ 12 cm pusher ground clearance (currently ${(clearance.pusherGroundClearanceM * 100).toFixed(1)} cm)`,
+        why: "Pusher discs need ground clearance for taxi, takeoff rotation, and uneven terrain.",
+      });
+    }
+  }
   if (twr < TARGET_TWR) {
     const needed = (TARGET_TWR * cad.assembly.massKg * 9.81) / Math.max(1, allocation.rotorCount);
     const next = Math.max(cad.propulsion.maxThrustPerMotorN, Math.ceil(needed * 10) / 10);

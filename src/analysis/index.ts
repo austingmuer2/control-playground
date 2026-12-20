@@ -3,6 +3,8 @@ export { analyzeVtol } from "./vtol";
 export { sweepFailureEnvelope } from "./envelope";
 export { buildVerdict } from "./verdict";
 export { cadToPlant, advisorFromCad } from "./airframe";
+export { compareRevisions } from "./compare";
+export { hoverAeroFromCad, hoverGustLoads } from "./hoverAero";
 export type { AllocationReport } from "./allocation";
 export type { VtolReport } from "./vtol";
 export type { EnvelopeReport } from "./envelope";

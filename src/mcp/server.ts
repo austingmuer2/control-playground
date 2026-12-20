@@ -21,7 +21,7 @@ export async function handleRpc(message: JsonRpc): Promise<JsonRpc | null> {
       result: {
         protocolVersion: "2024-11-05",
         capabilities: { tools: {} },
-        serverInfo: { name: "control-playground", version: "0.3.0" },
+        serverInfo: { name: "control-playground", version: "0.4.0" },
       },
     };
   }

@@ -197,8 +197,12 @@ export class LockstepArena {
     }
   }
 
-  triggerGust(strength: number, directionRad: number): void {
-    this.wind.trigger(strength, directionRad);
+  triggerGust(strength: number, directionRad: number, torque = 0): void {
+    this.wind.trigger(strength, directionRad, undefined, torque);
+  }
+
+  triggerGustLoads(fx: number, fz: number, torque = 0): void {
+    this.wind.triggerLoads(fx, fz, torque);
   }
 
   setSteadyWind(fx: number, fz: number): void {
