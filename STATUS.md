@@ -2,12 +2,12 @@
 
 ## Current stage
 
-v4 Deterministic VTOL Pre-Flight Sanity Checker in progress on `cursor/v4-vtol-preflight-checker-2166`, targeting `main`.
+GitHub Pages deployment in progress on `cursor/github-pages-deploy-7169`, targeting `main`. v4 is on `main`.
 
 ## Repo
 
 - URL: https://github.com/austingmuer2/control-playground
-- Live URL: TBD — awaiting explicit deploy approval
+- Live URL: https://austingmuer2.github.io/control-playground/ (after this Pages PR merges to `main`)
 - v1 PR: https://github.com/austingmuer2/control-playground/pull/1
 - v2 PR: https://github.com/austingmuer2/control-playground/pull/2
 - v3 PR: https://github.com/austingmuer2/control-playground/pull/3
@@ -50,9 +50,17 @@ v4 Deterministic VTOL Pre-Flight Sanity Checker in progress on `cursor/v4-vtol-p
 - [x] Project Repo Starter baseline
 - [x] Planar 2D quadrotor PID sandbox (PR #1)
 
+## GitHub Pages checklist
+
+- [x] Vite `base` is `/control-playground/` for the Pages build and `/` for local `dev` / `preview`
+- [x] `.github/workflows/pages.yml` deploys `dist/` on push to `main` and `workflow_dispatch`
+- [x] README Live Demo link points at the Pages URL
+
 ## Verification
 
-- `npm run typecheck`, `npm run lint`, `npm test` (87/87), and `npm run build` passed on the v4 branch.
+- `npm run typecheck`, `npm run lint`, `npm test` (87/87), and `npm run build` passed on the Pages branch.
+- Pages production build (`GITHUB_PAGES=true`) emits `/control-playground/assets/...` URLs in `dist/index.html`. Local `npm run build` still emits `/assets/...`.
+- Browser check: the Pages build loads at `/control-playground/` with styled arena, Design Check, tabs, and `?mode=replay`. Local `npm run preview` and `npm run dev` load at `/`.
 - CLI smoke: `analyze-cad` on `fixtures/cad/quad-layout.step` and `compare` of that fixture against itself produced a deterministic unchanged revision table.
 
 ## Key technical decisions
@@ -64,10 +72,10 @@ v4 Deterministic VTOL Pre-Flight Sanity Checker in progress on `cursor/v4-vtol-p
 - Empty CG drops payload/cargo/gimbal/camera/sensor parts or `spec.payloadPartNames`.
 - Hover gusts on winged VTOL layouts apply CAD wing/tail drag and pitching/weathercock torque on the 240 Hz RK4 plant.
 - 3D allocation maps onto the existing 240 Hz planar RK4 plant for headless stress and envelope sweeps.
-- Replay URLs serialize the mapped plant plus verdict fields; nothing is published without approval.
+- Replay URLs serialize the mapped plant plus verdict fields.
+- GitHub Pages builds set `GITHUB_PAGES=true` so hashed assets resolve under `/control-playground/`. Local Vite stays at `/`.
 
 ## Open blockers / next steps
 
-- v4 PR review.
-- Merge to `main` awaits Austin's explicit go-ahead.
-- Public deploy awaits Austin's explicit go-ahead.
+- GitHub Pages PR review and merge to `main`.
+- First Pages deploy runs after that merge; repository Pages source should be GitHub Actions.
