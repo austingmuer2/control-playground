@@ -2,7 +2,7 @@
 
 ## Current stage
 
-v1 PR ready for review.
+v1 PR ready for review: https://github.com/austingmuer2/control-playground/pull/1
 
 ## Repo
 
