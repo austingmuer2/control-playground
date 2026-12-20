@@ -53,12 +53,14 @@ describe("CLI and MCP handoff", () => {
       "run_stress_suite",
       "find_failure_envelope",
       "suggest_design_changes",
+      "compare_revisions",
       "get_replay_url",
     ]);
     const init = await handleRpc({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} });
     expect(init?.result).toMatchObject({ serverInfo: { name: "control-playground" } });
     const listed = await handleRpc({ jsonrpc: "2.0", id: 2, method: "tools/list" });
-    expect((listed?.result as { tools: unknown[] }).tools).toHaveLength(5);
+    expect((listed?.result as { tools: unknown[] }).tools).toHaveLength(6);
+    expect(parseArgs(["compare", "a.obj", "b.obj", "--spec-a", "a.json", "--spec-b", "b.json", "--markdown"]).flags.specPathA).toBe("a.json");
     const cad = await callMcpTool("analyze_airframe", { path: "fixtures/cad/cube-10mm.step" });
     expect((cad as { ok: boolean }).ok).toBe(true);
   });

@@ -25,8 +25,11 @@ export class WindModel {
   private active = false;
   private fx = 0;
   private fz = 0;
+  private torque = 0;
+  private gustTorque = 0;
   private steadyFx = 0;
   private steadyFz = 0;
+  private steadyTorque = 0;
   private turbulence = 0;
   private ouX = 0;
   private ouZ = 0;
@@ -34,18 +37,26 @@ export class WindModel {
   private stormTimer = 0;
   private rng = new Mulberry32(1);
 
-  trigger(strength: number, directionRad: number, decayTau = DEFAULT_GUST.decayTau): void {
+  trigger(strength: number, directionRad: number, decayTau = DEFAULT_GUST.decayTau, torque = 0): void {
     this.strength = Math.max(0, strength);
     this.directionRad = directionRad;
-    this.decayTau = Math.max(1e-3, decayTau);
+    this.decayTau = Math.max(1e-3, decayTau ?? DEFAULT_GUST.decayTau);
+    this.gustTorque = torque;
     this.age = 0;
-    this.active = this.strength > 0;
+    this.active = this.strength > 0 || Math.abs(torque) > 0;
     this.applyForce();
   }
 
-  setSteady(fx: number, fz: number): void {
+  triggerLoads(fx: number, fz: number, torque = 0, decayTau = DEFAULT_GUST.decayTau): void {
+    const strength = Math.hypot(fx, fz);
+    const directionRad = strength > 1e-9 ? Math.atan2(fz, fx) : 0;
+    this.trigger(strength, directionRad, decayTau, torque);
+  }
+
+  setSteady(fx: number, fz: number, torque = 0): void {
     this.steadyFx = fx;
     this.steadyFz = fz;
+    this.steadyTorque = torque;
     this.applyForce();
   }
 
@@ -68,8 +79,11 @@ export class WindModel {
     this.strength = 0;
     this.fx = 0;
     this.fz = 0;
+    this.torque = 0;
+    this.gustTorque = 0;
     this.steadyFx = 0;
     this.steadyFz = 0;
+    this.steadyTorque = 0;
     this.turbulence = 0;
     this.ouX = 0;
     this.ouZ = 0;
@@ -101,13 +115,14 @@ export class WindModel {
       if (this.strength * Math.exp(-this.age / this.decayTau) < 1e-3) {
         this.active = false;
         this.strength = 0;
+        this.gustTorque = 0;
       }
     }
     this.applyForce();
   }
 
   force(): WindForce {
-    return { fx: this.fx, fz: this.fz };
+    return { fx: this.fx, fz: this.fz, torque: this.torque };
   }
 
   magnitude(): number {
@@ -144,7 +159,9 @@ export class WindModel {
       gx = mag * Math.cos(this.directionRad);
       gz = mag * Math.sin(this.directionRad);
     }
+    const decay = this.active ? Math.exp(-this.age / this.decayTau) : 0;
     this.fx = gx + this.steadyFx + this.ouX;
     this.fz = gz + this.steadyFz + this.ouZ;
+    this.torque = this.gustTorque * decay + this.steadyTorque;
   }
 }

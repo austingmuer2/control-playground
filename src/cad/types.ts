@@ -6,6 +6,7 @@ export type AircraftLayout =
   | "octorotor"
   | "quadplane_vtol"
   | "tailsitter_vtol"
+  | "fixed-wing"
   | "unknown";
 
 export type PartRole =
@@ -84,6 +85,7 @@ export interface MassOverrideSpec {
   escTauS?: number;
   pusherMaxThrustN?: number;
   wingCLMax?: number;
+  payloadPartNames?: string[];
 }
 
 export interface CadAnalyzeOptions {
@@ -136,6 +138,68 @@ export interface CadAnalysis {
   };
   warnings: string[];
   unmatchedPartMassKeys: string[];
+  payloadPartNames?: string[];
+  stability?: StabilityReport | null;
+  clearance?: ClearanceReport | null;
+}
+
+export type TailLayoutKind = "conventional" | "canard" | "tandem" | "flying-wing" | "unknown";
+
+export interface StabilityAssumptions {
+  wingAcMacFraction: number;
+  tailLiftSlopeRatio: number;
+  downwashGradient: number;
+  tailEfficiency: number;
+  canardEffectiveness: number;
+  npUncertaintyMacPct: number;
+  notes: string[];
+}
+
+export interface StabilityReport {
+  applicable: boolean;
+  layout: AircraftLayout;
+  longitudinalAxis: "x" | "y";
+  macM: number;
+  wingLeX: number;
+  wingAcX: number;
+  wingAreaM2: number;
+  tailAreaM2: number;
+  tailLeverArmM: number;
+  tailVolume: number;
+  tailLayout: TailLayoutKind;
+  neutralPointX: number;
+  loadedCgX: number;
+  emptyCgX: number;
+  loadedCgMacPct: number;
+  emptyCgMacPct: number;
+  neutralPointMacPct: number;
+  loadedStaticMarginPct: number;
+  emptyStaticMarginPct: number;
+  payloadMassKg: number;
+  payloadPartNames: string[];
+  assumptions: StabilityAssumptions;
+  notes: string[];
+}
+
+export interface RotorClearance {
+  name: string;
+  center: Vec3;
+  propDiameterM: number;
+  hubExclusionRadiusM: number;
+  minHorizontalClearanceM: number;
+  minClearance3dM: number;
+  nearestPart: string | null;
+  maxSafePropDiameterM: number;
+}
+
+export interface ClearanceReport {
+  applicable: boolean;
+  rotors: RotorClearance[];
+  minPropAirframeClearanceM: number | null;
+  maxSafePropDiameterM: number | null;
+  pusherGroundClearanceM: number | null;
+  groundZM: number;
+  notes: string[];
 }
 
 export type CadAnalyzeResult = CadAnalysis | CadError;

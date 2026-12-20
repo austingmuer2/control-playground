@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { analyzeCadFile } from "../cad/analyze";
 import type { CadAnalysis, CadAnalyzeResult, MassOverrideSpec } from "../cad/types";
 import { advisorFromCad, advisorFromParams, cadToPlant } from "../analysis/airframe";
+import { compareMarkdown, compareRevisions } from "../analysis/compare";
 import { sweepFailureEnvelope } from "../analysis/envelope";
 import { buildVerdict, type DesignVerdict } from "../analysis/verdict";
 import { runDesignCheck } from "../advisor";
@@ -10,6 +11,8 @@ import { serializeConfig, defaultConfig } from "../ui/urlConfig";
 
 export interface EngineFlags {
   specPath?: string;
+  specPathA?: string;
+  specPathB?: string;
   markdown?: boolean;
   cadPath?: string;
   units?: "mm" | "cm" | "m" | "in";
@@ -61,6 +64,13 @@ export async function runSuggest(flags: EngineFlags) {
   const cad = flags.cadPath ? await requireCad(flags.cadPath, flags) : syntheticCad();
   const verdict = buildVerdict(cad, { includeEnvelope: flags.envelope ?? false, includeStress: true });
   return { cad, verdict };
+}
+
+export async function runCompare(cadA: string, cadB: string, flags: EngineFlags) {
+  const a = await requireCad(cadA, { ...flags, specPath: flags.specPathA ?? flags.specPath });
+  const b = await requireCad(cadB, { ...flags, specPath: flags.specPathB ?? flags.specPath });
+  const report = compareRevisions(a, b);
+  return { ...report, markdown: compareMarkdown(report) };
 }
 
 export async function runReplayUrl(flags: EngineFlags) {

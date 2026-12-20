@@ -1,6 +1,7 @@
 import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { analyzeCadPath, runEnvelope, runReplayUrl, runStress, runSuggest, toMarkdown, type EngineFlags } from "./engine";
+import { analyzeCadPath, runCompare, runEnvelope, runReplayUrl, runStress, runSuggest, toMarkdown, type EngineFlags } from "./engine";
+import { compareMarkdown } from "../analysis/compare";
 
 const HELP = `control-playground — AI-first aircraft design validation
 
@@ -10,6 +11,7 @@ Usage:
   control-playground failure-envelope [--cad file | --spec spec.json] [--markdown]
   control-playground suggest-changes [--cad file | --spec spec.json] [--markdown]
   control-playground replay-url [--cad file | --spec spec.json] [--base-url URL]
+  control-playground compare <cadA> <cadB> [--spec-a specA.json] [--spec-b specB.json] [--units mm|m] [--markdown]
 `;
 
 export async function main(argv = process.argv.slice(2)): Promise<number> {
@@ -47,6 +49,25 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       writeResult(result, flags.markdown, "Replay URL");
       return 0;
     }
+    if (command === "compare") {
+      const cadA = positional[0];
+      const cadB = positional[1];
+      if (!cadA || !cadB) throw new Error("compare requires two CAD file paths");
+      const result = await runCompare(cadA, cadB, flags);
+      if (flags.markdown) process.stdout.write(compareMarkdown(result));
+      else {
+        const json = {
+          a: result.a,
+          b: result.b,
+          rows: result.rows,
+          improved: result.improved,
+          regressed: result.regressed,
+          unchanged: result.unchanged,
+        };
+        process.stdout.write(`${JSON.stringify(json, null, 2)}\n`);
+      }
+      return 0;
+    }
     throw new Error(`Unknown command "${command}"`);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -74,6 +95,8 @@ export function parseArgs(argv: string[]): { command: string | undefined; flags:
     else if (token === "--markdown") flags.markdown = true;
     else if (token === "--envelope") flags.envelope = true;
     else if (token === "--spec") flags.specPath = argv[++i];
+    else if (token === "--spec-a") flags.specPathA = argv[++i];
+    else if (token === "--spec-b") flags.specPathB = argv[++i];
     else if (token === "--cad") flags.cadPath = argv[++i];
     else if (token === "--units") flags.units = argv[++i] as EngineFlags["units"];
     else if (token === "--frame") flags.frame = argv[++i] as EngineFlags["frame"];

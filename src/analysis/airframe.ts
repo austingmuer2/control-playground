@@ -4,6 +4,7 @@ import { DEFAULT_FAULTS } from "../sim/faults";
 import { DEFAULT_PARAMS } from "../sim/params";
 import type { QuadParams } from "../sim/types";
 import type { AdvisorInput } from "../advisor/types";
+import { applyHoverAero, hoverAeroFromCad } from "./hoverAero";
 
 export function cadToPlant(cad: CadAnalysis): QuadParams {
   const rotorCount = Math.max(2, cad.rotors.length || 4);
@@ -21,18 +22,21 @@ export function cadToPlant(cad: CadAnalysis): QuadParams {
   const inertia = Math.max(1e-5, 0.5 * (ixx + iyy) || cad.assembly.massKg * arm * arm * 0.3);
   const massScale = Math.max(0.4, cad.assembly.massKg / DEFAULT_PARAMS.mass);
   const inertiaScale = Math.max(0.4, inertia / DEFAULT_PARAMS.inertia);
-  return {
-    mass: Math.max(0.05, cad.assembly.massKg),
-    inertia,
-    armLength: Math.max(0.05, arm),
-    gravity: 9.81,
-    maxThrustPerRotor: Math.max(0.5, totalThrust / 2),
-    minThrustPerRotor: 0,
-    linearDrag: DEFAULT_PARAMS.linearDrag * Math.sqrt(massScale),
-    angularDrag: DEFAULT_PARAMS.angularDrag * Math.sqrt(inertiaScale),
-    maxTilt: (25 * Math.PI) / 180,
-    motorTau: cad.propulsion.escTauS,
-  };
+  return applyHoverAero(
+    {
+      mass: Math.max(0.05, cad.assembly.massKg),
+      inertia,
+      armLength: Math.max(0.05, arm),
+      gravity: 9.81,
+      maxThrustPerRotor: Math.max(0.5, totalThrust / 2),
+      minThrustPerRotor: 0,
+      linearDrag: DEFAULT_PARAMS.linearDrag * Math.sqrt(massScale),
+      angularDrag: DEFAULT_PARAMS.angularDrag * Math.sqrt(inertiaScale),
+      maxTilt: (25 * Math.PI) / 180,
+      motorTau: cad.propulsion.escTauS,
+    },
+    hoverAeroFromCad(cad),
+  );
 }
 
 export function advisorFromCad(cad: CadAnalysis): AdvisorInput {

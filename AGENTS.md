@@ -2,14 +2,14 @@
 
 ## Purpose & scope
 
-Control Playground is an AI-first aircraft design-validation tool. v3 adds a STEP/mesh CAD analyzer, 3D allocation and VTOL checks, a headless failure-envelope sweeper, a JSON CLI, a stdio MCP server, and a simplified `?mode=replay` viewer on top of the v2.1 PID / LQR / MPC Arena.
+Control Playground is an AI-first aircraft design-validation tool. v4 adds deterministic VTOL pre-flight checks: empty vs loaded static pitch margin, 3D prop clearance, wing-in-hover gust loads, and CAD revision compare, on top of the v3 STEP/mesh CAD analyzer, CLI, MCP server, and `?mode=replay` viewer.
 
 Out of scope: private flight code, auto-merging, and unapproved public deploys.
 
 ## Repo layout
 
-- `src/cad/` — STEP (`occt-import-js`), STL, OBJ, GLB, mass properties, layout detection
-- `src/analysis/` — chokepoints, 3D allocation, VTOL, envelope, verdict
+- `src/cad/` — STEP (`occt-import-js`), STL, OBJ, GLB, mass properties, layout detection, static margin, prop clearance
+- `src/analysis/` — chokepoints, 3D allocation, VTOL, hover-gust aero, envelope, compare, verdict
 - `src/cli/` — `control-playground` JSON CLI
 - `src/mcp/` — `control-playground-mcp` stdio server
 - `src/sim/` — planar plant, RK4, wind, actuators, sensors, faults, lockstep Arena runner, vehicle/scenario presets
@@ -43,7 +43,7 @@ npx control-playground analyze-cad fixtures/cad/cube-10mm.step
 
 1. Read `SKILL.md`.
 2. If the CAD file is `.ipt`, return the Inventor STEP export steps.
-3. Run `analyze-cad`, then `stress-suite`, `failure-envelope`, `suggest-changes`, and `replay-url`.
+3. Run `analyze-cad`, then `stress-suite`, `failure-envelope`, `suggest-changes`, `compare` when two revisions exist, and `replay-url`.
 4. Give the user the JSON verdict and the `?mode=replay` link.
 
 ### OpenAI Codex

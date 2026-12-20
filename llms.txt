@@ -1,6 +1,6 @@
-# Control Playground v3
+# Control Playground v4
 
-AI-first headless aircraft design-validation tool. Hand this repo a `.step` / `.stl` / `.obj` / `.glb` airframe to extract mass, CG, and inertia, detect layout, run stress tests and failure-envelope sweeps, get quantified fixes, and generate a visual replay link.
+AI-first headless aircraft design-validation tool. Hand this repo a `.step` / `.stl` / `.obj` / `.glb` airframe to extract mass, CG, and inertia, detect layout, check empty vs loaded static pitch margin, measure 3D prop clearance, run winged hover-gust stress tests and failure-envelope sweeps, get quantified fixes, diff CAD revisions, and generate a visual replay link.
 
 ## Setup
 
@@ -16,6 +16,7 @@ npm run dev
 - `stress-suite [--cad file | --spec spec.json]`
 - `failure-envelope [--cad file | --spec spec.json]`
 - `suggest-changes [--cad file | --spec spec.json]`
+- `compare <cadA> <cadB> [--spec-a specA.json] [--spec-b specB.json] [--units mm|m] [--markdown]`
 - `replay-url [--cad file | --spec spec.json] [--base-url URL]`
 
 Stdout is JSON unless `--markdown` is set.
@@ -24,21 +25,26 @@ Stdout is JSON unless `--markdown` is set.
 
 Stdio server. Tools:
 
-- `analyze_airframe` — CAD mass properties, layout, rotors
-- `run_stress_suite` — 4-test PID/LQR/MPC Design Check
+- `analyze_airframe` — CAD mass properties, layout, rotors, static margin, prop clearance
+- `run_stress_suite` — 4-test PID/LQR/MPC Design Check, with wing-in-hover gust loads on VTOL wings
 - `find_failure_envelope` — gust / payload / sag / motor-loss breaking points
-- `suggest_design_changes` — pass/warn/fail verdict and quantified fixes
+- `suggest_design_changes` — pass/warn/fail verdict and quantified fixes, including CG shift and bay swap
+- `compare_revisions` — deterministic CAD revision diff
 - `get_replay_url` — `?mode=replay` viewer link
 
 ## CAD notes
 
 - `.step` / `.stp` via `occt-import-js` (OpenCASCADE WASM)
 - `.ipt` returns a structured export hint: File → Export → CAD Format → STEP
-- Named solids (`motor*`, `wing*`, `pusher*`, …) drive layout detection
+- Named solids (`motor*`, `wing*`, `pusher*`, `tail*`, `payload*`, …) drive layout detection
 - Without per-part masses, volume is scaled to `totalMassKg` and flagged as uniform density
 - `unitsDetected` is the source CAD unit; reported geometry and inertia are always SI (m, kg, kg·m²)
 - STEP `--units` is ignored because `occt-import-js` already normalizes to millimetres
 - Unmatched `partMasses` keys are listed in `unmatchedPartMassKeys` / `warnings`
+- Winged layouts report MAC, aerodynamic center, tail volume, neutral point, loaded/empty CG, and static margin in % MAC
+- Empty CG drops payload/cargo/gimbal/camera/sensor parts (or `payloadPartNames`)
+- Clearance uses prop discs vs airframe meshes, with hub exclusion around each rotor, plus pusher ground clearance
+- Hover gusts on `quadplane_vtol` / `tailsitter_vtol` apply wing/tail drag and pitching/weathercock torque from CAD area
 
 ## Viewer
 

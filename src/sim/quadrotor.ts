@@ -46,7 +46,10 @@ export function accelerations(
     params.gravity -
     (params.linearDrag / params.mass) * state.vz +
     wind.fz / params.mass;
-  const alpha = torque / params.inertia - (params.angularDrag / params.inertia) * state.omega;
+  const alpha =
+    torque / params.inertia -
+    (params.angularDrag / params.inertia) * state.omega +
+    (wind.torque ?? 0) / params.inertia;
 
   return { ax, az, alpha };
 }

@@ -1,4 +1,4 @@
-import { analyzeCadPath, runEnvelope, runReplayUrl, runStress, runSuggest } from "../cli/engine";
+import { analyzeCadPath, runCompare, runEnvelope, runReplayUrl, runStress, runSuggest } from "../cli/engine";
 
 export interface McpTool {
   name: string;
@@ -55,6 +55,21 @@ export const MCP_TOOLS: McpTool[] = [
     },
   },
   {
+    name: "compare_revisions",
+    description: "Run analysis, stress-suite, and failure-envelope on two CAD revisions and return a deterministic diff of mass, T/W, static margin, clearance, gust/sag ceilings, stress score, and verdict.",
+    inputSchema: {
+      type: "object",
+      required: ["pathA", "pathB"],
+      properties: {
+        pathA: { type: "string" },
+        pathB: { type: "string" },
+        specPathA: { type: "string" },
+        specPathB: { type: "string" },
+        units: { type: "string", enum: ["mm", "cm", "m", "in"] },
+      },
+    },
+  },
+  {
     name: "get_replay_url",
     description: "Build a visual replay URL (?mode=replay) for the Verdict + Flight Arena viewer.",
     inputSchema: {
@@ -82,6 +97,16 @@ export async function callMcpTool(name: string, args: Record<string, unknown>): 
   if (name === "find_failure_envelope") return runEnvelope({ cadPath: cad, specPath });
   if (name === "suggest_design_changes") {
     return runSuggest({ cadPath: cad, specPath, envelope: Boolean(args.envelope) });
+  }
+  if (name === "compare_revisions") {
+    const pathA = typeof args.pathA === "string" ? args.pathA : typeof args.cadA === "string" ? args.cadA : undefined;
+    const pathB = typeof args.pathB === "string" ? args.pathB : typeof args.cadB === "string" ? args.cadB : undefined;
+    if (!pathA || !pathB) throw new Error("compare_revisions requires pathA and pathB");
+    return runCompare(pathA, pathB, {
+      specPathA: typeof args.specPathA === "string" ? args.specPathA : specPath,
+      specPathB: typeof args.specPathB === "string" ? args.specPathB : specPath,
+      units: args.units as "mm" | "cm" | "m" | "in" | undefined,
+    });
   }
   if (name === "get_replay_url") {
     return runReplayUrl({

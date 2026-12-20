@@ -4,6 +4,7 @@ import { cloneFaults, DEFAULT_FAULTS } from "../sim/faults";
 import { LockstepArena } from "../sim/lockstep";
 import { PHYSICS_DT } from "../sim/params";
 import type { QuadParams } from "../sim/types";
+import { hasHoverAero, hoverGustLoads, pointMassGustForceN } from "./hoverAero";
 
 export type EnvelopeAxis = "gustMs" | "payloadKg" | "batterySag" | "motorLoss";
 
@@ -49,6 +50,9 @@ export function sweepFailureEnvelope(params: QuadParams, options: EnvelopeOption
       "Each axis is binary-searched independently on the 240 Hz RK4 planar plant mapped from the CAD mass properties.",
       "A trial fails when the controller crashes, diverges, or misses the waypoint by more than 0.35 m.",
       "If a controller fails at zero fault, baselinePassed is false and the numeric breakpoint is null rather than 0.",
+      hasHoverAero(params)
+        ? "Winged layouts apply hover-gust drag and pitching/weathercock torque from CAD wing/tail area instead of the point-mass 0.18 V² force."
+        : "Unwinged layouts keep the point-mass gust force 0.18 V².",
     ],
   };
 }
@@ -156,7 +160,12 @@ function trialHolds(
   const gustStep = Math.round(0.35 / dt);
   for (let i = 0; i < steps; i += 1) {
     if (gust > 0 && i === gustStep) {
-      arena.triggerGust(0.18 * gust * gust, 0);
+      if (hasHoverAero(params)) {
+        const loads = hoverGustLoads(params, gust);
+        arena.triggerGustLoads(loads.fx, loads.fz, loads.torque ?? 0);
+      } else {
+        arena.triggerGust(pointMassGustForceN(gust), 0);
+      }
     }
     arena.step();
   }

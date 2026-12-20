@@ -1,4 +1,5 @@
 import { hoverTwr } from "../analysis/chokepoints";
+import { hasHoverAero, hoverGustLoads } from "../analysis/hoverAero";
 import { cloneFaults, DEFAULT_FAULTS } from "../sim/faults";
 import { LockstepArena } from "../sim/lockstep";
 import { stressHorizonScale } from "./scaleControllers";
@@ -73,7 +74,12 @@ function runOne(arena: LockstepArena, input: AdvisorInput, spec: TestSpec): Stre
 
   for (let i = 0; i < steps; i += 1) {
     if (i === gustStep && spec.gust) {
-      arena.triggerGust(spec.gust.strength, spec.gust.directionRad);
+      if (hasHoverAero(input.params)) {
+        const loads = hoverGustLoads(input.params, 8);
+        arena.triggerGustLoads(loads.fx, loads.fz, loads.torque ?? 0);
+      } else {
+        arena.triggerGust(spec.gust.strength, spec.gust.directionRad);
+      }
     }
     arena.step();
     if (i > minSteps && i % 24 === 0) {

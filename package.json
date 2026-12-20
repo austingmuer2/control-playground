@@ -1,8 +1,8 @@
 {
   "name": "control-playground",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
-  "description": "AI-first headless aircraft design validation with STEP/mesh CAD analysis, CLI, MCP, and visual replay",
+  "description": "AI-first VTOL pre-flight sanity checker with CAD stability, clearance, hover-gust, and revision compare",
   "type": "module",
   "license": "MIT",
   "bin": {

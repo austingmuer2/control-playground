@@ -5,11 +5,11 @@ const ROLE_PATTERNS: Array<{ role: PartRole; re: RegExp }> = [
   { role: "prop", re: /(^|[^a-z])prop/i },
   { role: "wing", re: /wing/i },
   { role: "pusher", re: /pusher/i },
-  { role: "tail", re: /tail/i },
+  { role: "tail", re: /tail|stabilizer|hstab|elevator|canard/i },
   { role: "flap", re: /flap/i },
   { role: "aileron", re: /aileron/i },
   { role: "battery", re: /batt/i },
-  { role: "payload", re: /payload/i },
+  { role: "payload", re: /payload|cargo|gimbal|camera|sensor/i },
   { role: "leg", re: /(^|[^a-z])(leg|gear)/i },
   { role: "pod", re: /pod/i },
   { role: "body", re: /(body|frame|fuselage|chassis|airframe)/i },
@@ -42,6 +42,9 @@ export function detectLayout(parts: CadPart[]): { layout: AircraftLayout; eviden
   }
   if (hasWing && !hasPusher && (hasTail || /tailsitter/.test(names) || rotorCount >= 2)) {
     return { layout: "tailsitter_vtol", evidence };
+  }
+  if (hasWing && rotorCount === 0) {
+    return { layout: "fixed-wing", evidence: [...evidence, "wing without lift rotors treated as fixed-wing"] };
   }
   if (rotorCount >= 8) return { layout: "octorotor", evidence };
   if (rotorCount >= 6) return { layout: "hexrotor", evidence };

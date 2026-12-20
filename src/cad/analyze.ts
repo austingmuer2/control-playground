@@ -1,5 +1,8 @@
+import { analyzeClearance } from "./clearance";
 import { classifyPartRole, detectLayout, extractRotors } from "./layout";
 import { assignMasses } from "./mass";
+import { storeCadMeshes } from "./meshStore";
+import { analyzeStability } from "./stability";
 import {
   computeMassProperties,
   inertiaAboutAssemblyCg,
@@ -129,7 +132,7 @@ export async function analyzeCadBuffer(
     const layout = detectLayout(parts);
     const rotors = extractRotors(parts, centroid);
 
-    return {
+    const analysis: CadAnalysis = {
       ok: true,
       source: filename,
       format,
@@ -158,7 +161,12 @@ export async function analyzeCadBuffer(
         ...assigned.warnings,
       ],
       unmatchedPartMassKeys: assigned.unmatchedPartMassKeys,
+      payloadPartNames: options.spec?.payloadPartNames ?? [],
     };
+    storeCadMeshes(analysis, meshes);
+    analysis.stability = analyzeStability(analysis, options.spec);
+    analysis.clearance = analyzeClearance(analysis, meshes);
+    return analysis;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     const result: CadError = { ok: false, code: "PARSE_FAILED", error: message };

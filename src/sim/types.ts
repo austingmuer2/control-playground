@@ -21,6 +21,8 @@ export interface RotorThrusts {
 export interface WindForce {
   fx: number;
   fz: number;
+  /** Optional aerodynamic pitching / weathercock torque about the planar CG (N·m). */
+  torque?: number;
 }
 
 export interface QuadParams {
@@ -35,6 +37,13 @@ export interface QuadParams {
   maxTilt: number;
   /** First-order ESC/motor lag time constant (seconds). 0 disables lag. */
   motorTau: number;
+  /** Wing planform used for hover-gust drag on winged VTOL / fixed-wing plants. */
+  hoverWingAreaM2?: number;
+  hoverSideAreaM2?: number;
+  hoverCd?: number;
+  /** Wing/tail center-of-pressure minus CG, metres, planar +x / +z. */
+  hoverCpDxM?: number;
+  hoverCpDzM?: number;
 }
 
 export interface Accel {

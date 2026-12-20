@@ -1,4 +1,6 @@
 export { analyzeCadBuffer, analyzeCadFile } from "./analyze";
+export { analyzeStability } from "./stability";
+export { analyzeClearance } from "./clearance";
 export { encodeAsciiStl, parseStl } from "./stl";
 export { parseObj } from "./obj";
 export { encodeGlb, parseGlb } from "./glb";
