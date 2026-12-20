@@ -92,6 +92,10 @@ export class ControlPanel {
 
   setDiagnosis(text: string): void {
     this.setText("#diagnosis-strip", text);
+    const strip = this.root.querySelector("#diagnosis-strip");
+    if (!(strip instanceof HTMLElement)) return;
+    strip.classList.toggle("crash", /crashed|diverged/.test(text));
+    strip.classList.toggle("ok", /settled cleanly/.test(text));
   }
 
   setUndoEnabled(enabled: boolean): void {

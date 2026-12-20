@@ -1,0 +1,6 @@
+{
+  "totalMassKg": 1.4,
+  "maxThrustPerMotorN": 8.5,
+  "propDiameterM": 0.254,
+  "escTauS": 0.03
+}

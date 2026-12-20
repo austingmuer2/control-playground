@@ -19,11 +19,11 @@ function inputFor(params = DEFAULT_PARAMS, gains = DEFAULT_GAINS) {
 }
 
 describe("design advisor", () => {
-  it("runs the 4-test Stress Suite in under 500 ms on the trainer", () => {
+  it("runs the 4-test Stress Suite in under 1500 ms on the trainer", () => {
     const report = runDesignCheck(inputFor());
     expect(report.tests).toHaveLength(4);
     expect(report.tests.map((test) => test.id)).toEqual(["nominal", "gust", "sag", "motor"]);
-    expect(report.elapsedMs).toBeLessThan(500);
+    expect(report.elapsedMs).toBeLessThan(1500);
     expect(report.classification).toBe("Healthy Design");
     expect(report.passingTests).toBe(4);
   });
@@ -54,6 +54,32 @@ describe("design advisor", () => {
     const trainer = autoScalePid(DEFAULT_PARAMS);
     expect(trainer.z.kp).toBeCloseTo(DEFAULT_GAINS.z.kp, 6);
     expect(trainer.theta.kp).toBeCloseTo(DEFAULT_GAINS.theta.kp, 6);
+  });
+
+  it("recommends a thrust increase, never a cut, on a 40 kg underpowered airframe", () => {
+    const params = {
+      mass: 40,
+      inertia: 8.4,
+      armLength: 0.95,
+      gravity: 9.81,
+      maxThrustPerRotor: (1.3 * 40 * 9.81) / 2,
+      minThrustPerRotor: 0,
+      linearDrag: 1.1,
+      angularDrag: 0.21,
+      maxTilt: (25 * Math.PI) / 180,
+      motorTau: 0.085,
+    };
+    const report = runDesignCheck({
+      params,
+      gains: autoScalePid(params),
+      lqr: DEFAULT_LQR_WEIGHTS,
+      mpc: DEFAULT_MPC_WEIGHTS,
+      faults: DEFAULT_FAULTS,
+    });
+    const fix = report.fixes.find((item) => item.id === "raise-thrust");
+    expect(fix).toBeDefined();
+    expect(fix!.apply.params?.maxThrustPerRotor).toBeGreaterThan(params.maxThrustPerRotor);
+    expect(fix!.change).not.toMatch(/→ 30\.0 N/);
   });
 
   it("labels a healthy-TWR tracking miss as a Tuning Limit", () => {

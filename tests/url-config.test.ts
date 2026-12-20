@@ -36,4 +36,12 @@ describe("shareable URL config", () => {
     expect(parsed.version).toBe(2);
     expect(parsed.mode).toBe("arena");
   });
+
+  it("parses replay mode and verdict banner fields", () => {
+    const parsed = parseConfig("?mode=replay&verdict=warn&layout=quadrotor&twr=1.82&summary=thin+margin");
+    expect(parsed.mode).toBe("replay");
+    expect(parsed.verdict).toBe("warn");
+    expect(parsed.layout).toBe("quadrotor");
+    expect(parsed.twr).toBeCloseTo(1.82, 5);
+  });
 });

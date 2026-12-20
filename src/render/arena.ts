@@ -1,6 +1,7 @@
 import type { ControllerId } from "../control/types";
 import { CONTROLLER_COLORS } from "../control/types";
 import type { AgentTelemetry, ArenaSnapshot } from "../sim/lockstep";
+import { thrustPlumeSize } from "./plume";
 import { THEME } from "./theme";
 
 export interface ArenaView {
@@ -82,7 +83,7 @@ export class ArenaRenderer {
       this.drawWind(snapshot, primary);
     }
     visible.forEach((agent, index) => {
-      this.drawQuadrotor(agent, index === visible.length - 1);
+      this.drawQuadrotor(agent, index === visible.length - 1, snapshot.params.maxThrustPerRotor);
     });
     this.drawHud(snapshot);
   }
@@ -215,7 +216,7 @@ export class ArenaRenderer {
     ctx.fillText(`wind ${snapshot.wind.magnitude.toFixed(2)} N`, origin.px + 8 * this.dpr(), origin.py + 16 * this.dpr());
   }
 
-  private drawQuadrotor(agent: AgentTelemetry, solid: boolean): void {
+  private drawQuadrotor(agent: AgentTelemetry, solid: boolean, maxThrustPerRotor: number): void {
     const { ctx } = this;
     const { x, z, theta } = agent.state;
     const arm = 0.28;
@@ -227,8 +228,8 @@ export class ArenaRenderer {
     const color = CONTROLLER_COLORS[agent.id];
 
     ctx.globalAlpha = solid ? 1 : 0.55;
-    this.drawPlume(left.px, left.py, theta, agent.control.thrusts.left);
-    this.drawPlume(right.px, right.py, theta, agent.control.thrusts.right);
+    this.drawPlume(left.px, left.py, theta, agent.control.thrusts.left, maxThrustPerRotor);
+    this.drawPlume(right.px, right.py, theta, agent.control.thrusts.right, maxThrustPerRotor);
 
     ctx.strokeStyle = color;
     ctx.lineWidth = 4 * this.dpr();
@@ -263,11 +264,10 @@ export class ArenaRenderer {
     ctx.stroke();
   }
 
-  private drawPlume(px: number, py: number, theta: number, thrust: number): void {
+  private drawPlume(px: number, py: number, theta: number, thrust: number, maxThrustPerRotor: number): void {
     const { ctx } = this;
-    const mag = Math.max(0, thrust);
-    const length = (10 + mag * 7) * this.dpr();
-    const width = (4 + mag * 1.4) * this.dpr();
+    const rotorSpan = 12 * this.dpr();
+    const { length, width } = thrustPlumeSize(thrust, maxThrustPerRotor, rotorSpan);
     const dx = Math.sin(theta);
     const dy = Math.cos(theta);
     ctx.fillStyle = THEME.plume;

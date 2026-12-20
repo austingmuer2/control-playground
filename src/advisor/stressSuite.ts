@@ -1,6 +1,7 @@
 import { hoverTwr } from "../analysis/chokepoints";
 import { cloneFaults, DEFAULT_FAULTS } from "../sim/faults";
 import { LockstepArena } from "../sim/lockstep";
+import { stressHorizonScale } from "./scaleControllers";
 import type { AdvisorInput, CheckGrade, ControllerTestMetrics, StressTestId, StressTestResult } from "./types";
 
 const TARGET = { x: 1.4, z: 3.3 };
@@ -48,12 +49,10 @@ function gradeController(metrics: ControllerTestMetrics, testId: StressTestId): 
 }
 
 function gradeTest(controllers: ControllerTestMetrics[]): CheckGrade {
-  if (controllers.some((row) => row.crashed || row.diverged)) {
-    return "fail";
-  }
-  const passing = controllers.filter((row) => row.grade === "pass").length;
-  const failing = controllers.filter((row) => row.grade === "fail").length;
+  const passing = controllers.filter((row) => row.grade === "pass" && !row.crashed && !row.diverged).length;
+  const failing = controllers.filter((row) => row.grade === "fail" || row.crashed || row.diverged).length;
   if (passing >= 2) return "pass";
+  if (passing >= 1) return "warn";
   if (failing >= 2) return "fail";
   return "warn";
 }
@@ -87,7 +86,7 @@ function runOne(arena: LockstepArena, input: AdvisorInput, spec: TestSpec): Stre
           Math.abs(agent.state.vx) < 0.15 &&
           Math.abs(agent.state.vz) < 0.15,
       ).length;
-      if (recovered >= 2) break;
+      if (recovered === snap.agents.length) break;
     }
   }
 
@@ -122,12 +121,13 @@ export function runStressSuite(input: AdvisorInput): { tests: StressTestResult[]
     params: input.params,
     controllers: ["pid", "lqr", "mpc"],
     seed: 21,
-    dt: 1 / 50,
+    dt: 1 / 120,
     gains: input.gains,
     lqr: input.lqr,
     mpc: input.mpc,
   });
-  const tests = TESTS.map((spec) => runOne(arena, input, spec));
+  const horizonScale = stressHorizonScale(input.params);
+  const tests = TESTS.map((spec) => runOne(arena, input, { ...spec, horizon: spec.horizon * horizonScale }));
   return {
     tests,
     elapsedMs: nowMs() - t0,
