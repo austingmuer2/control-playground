@@ -21,6 +21,7 @@ v4 Deterministic VTOL Pre-Flight Sanity Checker in progress on `cursor/v4-vtol-p
 - [x] `compare` CLI subcommand and `compare_revisions` MCP tool
 - [x] `SKILL.md`, `llms.txt`, and `README.md` updated for v4
 - [x] typecheck, lint, test, and build passing on the v4 branch
+- [x] Real-CAD edge cases: prop-disc Z-band clearance, V-tail effective horizontal area, tailsitter Z-axis stability
 
 ## v3 milestone checklist
 
@@ -51,7 +52,7 @@ v4 Deterministic VTOL Pre-Flight Sanity Checker in progress on `cursor/v4-vtol-p
 
 ## Verification
 
-- `npm run typecheck`, `npm run lint`, `npm test` (84/84), and `npm run build` passed on the v4 branch.
+- `npm run typecheck`, `npm run lint`, `npm test` (87/87), and `npm run build` passed on the v4 branch.
 - CLI smoke: `analyze-cad` on `fixtures/cad/quad-layout.step` and `compare` of that fixture against itself produced a deterministic unchanged revision table.
 
 ## Key technical decisions

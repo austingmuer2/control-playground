@@ -158,7 +158,7 @@ export interface StabilityAssumptions {
 export interface StabilityReport {
   applicable: boolean;
   layout: AircraftLayout;
-  longitudinalAxis: "x" | "y";
+  longitudinalAxis: "x" | "y" | "z";
   macM: number;
   wingLeX: number;
   wingAcX: number;

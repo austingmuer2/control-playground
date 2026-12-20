@@ -2,6 +2,8 @@ import { cadMeshes } from "./meshStore";
 import type { BBox, CadAnalysis, CadPart, ClearanceReport, RotorClearance, TriangleMesh, Vec3 } from "./types";
 
 const AIRFRAME_ROLES = new Set(["wing", "tail", "body", "pod", "leg", "flap", "aileron", "battery", "payload", "other"]);
+/** Axial half-thickness of the spinning disc band used for horizontal collision / max safe diameter. */
+export const PROP_DISC_HALF_THICKNESS_M = 0.035;
 
 export function analyzeClearance(cad: CadAnalysis, meshes?: TriangleMesh[]): ClearanceReport {
   const meshList = meshes ?? cadMeshes(cad);
@@ -80,7 +82,10 @@ function measureRotorClearance(
   let nearestPart: string | null = null;
   let minRadial = Infinity;
 
-  const consider = (partName: string, p: Vec3) => {
+  const bandMin = cz - PROP_DISC_HALF_THICKNESS_M;
+  const bandMax = cz + PROP_DISC_HALF_THICKNESS_M;
+
+  const consider = (partName: string, p: Vec3, inDiscBand: boolean) => {
     const dx = p.x - cx;
     const dy = p.y - cy;
     const radial = Math.hypot(dx, dy);
@@ -92,6 +97,7 @@ function measureRotorClearance(
       min3d = dist3d;
       nearestPart = partName;
     }
+    if (!inDiscBand) return;
     minHorizontal = Math.min(minHorizontal, horizontal);
     minRadial = Math.min(minRadial, radial);
   };
@@ -101,15 +107,17 @@ function measureRotorClearance(
     if (part.role === "prop" || part.role === "motor" || part.role === "pusher") continue;
     if (!AIRFRAME_ROLES.has(part.role) && part.role !== "other") continue;
     const mesh = meshes?.find((item) => item.name === part.name);
-    if (mesh) visitMesh(mesh, (p) => consider(part.name, p));
-    else visitBox(part.boundingBox, (p) => consider(part.name, p));
+    if (mesh) visitMeshBand(mesh, bandMin, bandMax, (p, inBand) => consider(part.name, p, inBand));
+    else visitBoxBand(part.boundingBox, bandMin, bandMax, (p, inBand) => consider(part.name, p, inBand));
   }
 
   if (!Number.isFinite(min3d)) {
     min3d = radius;
-    minHorizontal = radius;
-    minRadial = radius * 2;
     nearestPart = null;
+  }
+  if (!Number.isFinite(minRadial)) {
+    minHorizontal = Math.max(radius, 0.25);
+    minRadial = radius + minHorizontal;
   }
 
   return {
@@ -197,6 +205,15 @@ function groundPlaneZ(cad: CadAnalysis): number {
 }
 
 function visitMesh(mesh: TriangleMesh, visit: (p: Vec3) => void): void {
+  visitMeshBand(mesh, -Infinity, Infinity, (p) => visit(p));
+}
+
+function visitMeshBand(
+  mesh: TriangleMesh,
+  bandMin: number,
+  bandMax: number,
+  visit: (p: Vec3, inDiscBand: boolean) => void,
+): void {
   const seen = new Set<number>();
   const indices = mesh.indices.length > 0 ? mesh.indices : null;
   const count = indices ? indices.length : mesh.positions.length / 3;
@@ -204,28 +221,50 @@ function visitMesh(mesh: TriangleMesh, visit: (p: Vec3) => void): void {
     const index = indices ? indices[i]! : i;
     if (seen.has(index)) continue;
     seen.add(index);
-    visit({
+    const p = {
       x: mesh.positions[index * 3]!,
       y: mesh.positions[index * 3 + 1]!,
       z: mesh.positions[index * 3 + 2]!,
-    });
+    };
+    visit(p, p.z >= bandMin && p.z <= bandMax);
   }
   const triCount = Math.floor(mesh.indices.length / 3);
   for (let t = 0; t < triCount; t += 1) {
     const a = vertex(mesh, mesh.indices[t * 3]!);
     const b = vertex(mesh, mesh.indices[t * 3 + 1]!);
     const c = vertex(mesh, mesh.indices[t * 3 + 2]!);
-    visit({ x: (a.x + b.x + c.x) / 3, y: (a.y + b.y + c.y) / 3, z: (a.z + b.z + c.z) / 3 });
+    const minZ = Math.min(a.z, b.z, c.z);
+    const maxZ = Math.max(a.z, b.z, c.z);
+    const overlaps = maxZ >= bandMin && minZ <= bandMax;
+    const centroid = { x: (a.x + b.x + c.x) / 3, y: (a.y + b.y + c.y) / 3, z: (a.z + b.z + c.z) / 3 };
+    visit(centroid, overlaps);
+    if (overlaps) {
+      visit(a, true);
+      visit(b, true);
+      visit(c, true);
+    }
   }
 }
 
-function visitBox(box: BBox, visit: (p: Vec3) => void): void {
+function visitBoxBand(
+  box: BBox,
+  bandMin: number,
+  bandMax: number,
+  visit: (p: Vec3, inDiscBand: boolean) => void,
+): void {
   const xs = [box.min.x, 0.5 * (box.min.x + box.max.x), box.max.x];
   const ys = [box.min.y, 0.5 * (box.min.y + box.max.y), box.max.y];
   const zs = [box.min.z, 0.5 * (box.min.z + box.max.z), box.max.z];
+  const boxOverlaps = box.max.z >= bandMin && box.min.z <= bandMax;
   for (const x of xs) {
     for (const y of ys) {
-      for (const z of zs) visit({ x, y, z });
+      for (const z of zs) {
+        visit({ x, y, z }, boxOverlaps && z >= bandMin && z <= bandMax);
+      }
+      if (boxOverlaps) {
+        const z = Math.min(bandMax, Math.max(bandMin, 0.5 * (box.min.z + box.max.z)));
+        visit({ x, y, z }, true);
+      }
     }
   }
 }

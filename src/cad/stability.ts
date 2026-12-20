@@ -12,7 +12,10 @@ import type {
 
 const PAYLOAD_NAME = /payload|cargo|gimbal|camera|sensor/i;
 const TAIL_NAME = /tail|stabilizer|hstab|elevator|canard/i;
+const TAIL_FITTING_NAME = /tail[_-]?fit/i;
 const WING_ROLES = new Set(["wing", "aileron", "flap"]);
+
+type LongAxis = "x" | "y" | "z";
 
 const ASSUMPTIONS: StabilityAssumptions = {
   wingAcMacFraction: 0.25,
@@ -50,12 +53,13 @@ export function analyzeStability(
     return null;
   }
   const wingParts = cad.parts.filter((part) => WING_ROLES.has(part.role));
-  const tailParts = cad.parts.filter((part) => part.role === "tail" || TAIL_NAME.test(part.name));
+  const rawTailParts = cad.parts.filter((part) => part.role === "tail" || TAIL_NAME.test(part.name));
   if (wingParts.length === 0) {
     return emptyReport(cad.layout, ["No wing parts were detected; static pitch margin skipped."]);
   }
 
-  const axis = longitudinalAxis(wingParts, tailParts);
+  const axis = longitudinalAxis(cad.layout, wingParts, rawTailParts);
+  const tailParts = liftingTailParts(rawTailParts, axis);
   const wing = combineSurfaces(wingParts, axis, tailParts);
   const macM = Math.max(1e-4, wing.macM);
   const aftSign = wing.aftSign;
@@ -65,7 +69,7 @@ export function analyzeStability(
     `MAC ${macM.toFixed(3)} m, LE ${wing.le.toFixed(3)} m, AC ${wingAcX.toFixed(3)} m.`,
   ];
 
-  const tail = tailParts.length > 0 ? combineSurfaces(tailParts, axis, tailParts, aftSign) : null;
+  const tail = tailParts.length > 0 ? combineTailSurfaces(tailParts, axis, aftSign) : null;
   const tandem = detectTandem(wingParts, axis, macM);
   let tailLayout: TailLayoutKind = "flying-wing";
   let tailAreaM2 = 0;
@@ -90,6 +94,9 @@ export function analyzeStability(
     const tailAcX = tail.le + aftSign * ASSUMPTIONS.wingAcMacFraction * tail.macM;
     tailLeverArmM = Math.abs(tailAcX - wingAcX);
     tailVolume = (tailAreaM2 * tailLeverArmM) / Math.max(1e-6, wing.areaM2 * macM);
+    notes.push(
+      `Effective horizontal tail area ${tailAreaM2.toFixed(3)} m² after V-tail/dihedral projection and fitting rejection.`,
+    );
     const tailIsAft = aftSign * (tailAcX - wingAcX) > 0;
     if (tailIsAft) {
       tailLayout = "conventional";
@@ -191,7 +198,7 @@ export function recommendCgShift(report: StabilityReport): CgShiftSuggestion | n
   const current = worst < 5 ? worst : heaviest;
   const deltaMac = (target - current) / 100;
   // Positive static margin means CG is ahead of NP. Increasing margin moves CG toward the nose.
-  const aftSign: 1 | -1 = report.neutralPointX >= report.wingLeX ? 1 : -1;
+  const aftSign: 1 | -1 = report.longitudinalAxis === "z" ? -1 : report.neutralPointX >= report.wingLeX ? 1 : -1;
   const noseSign = -aftSign;
   // Too little margin: move CG toward the nose. Too much: move CG aft.
   const delta = (worst < 5 ? noseSign : aftSign) * Math.abs(deltaMac) * report.macM;
@@ -243,7 +250,7 @@ export function evaluateBaySwap(cad: CadAnalysis, report: StabilityReport): BayS
   const delta =
     (battery.massKg * (xP - xB) + payload.massKg * (xB - xP)) / mass;
   const swappedLoadedCgX = report.loadedCgX + delta;
-  const aftSign = report.neutralPointX >= report.wingLeX ? 1 : -1;
+  const aftSign: 1 | -1 = report.longitudinalAxis === "z" ? -1 : report.neutralPointX >= report.wingLeX ? 1 : -1;
   const swappedLoadedMarginPct = staticMarginPct(report.neutralPointX, swappedLoadedCgX, report.macM, aftSign);
   const emptyMass = Math.max(1e-6, mass - payload.massKg);
   const emptyDelta = (battery.massKg * (xP - xB)) / emptyMass;
@@ -295,7 +302,8 @@ function emptyReport(layout: AircraftLayout, notes: string[]): StabilityReport {
   };
 }
 
-function longitudinalAxis(wings: CadPart[], tails: CadPart[]): "x" | "y" {
+function longitudinalAxis(layout: AircraftLayout, wings: CadPart[], tails: CadPart[]): LongAxis {
+  if (layout === "tailsitter_vtol" && wingsAreVertical(wings)) return "z";
   const wing = bboxCenter(mergeBoxes(wings));
   if (tails.length > 0) {
     const tail = bboxCenter(mergeBoxes(tails));
@@ -305,6 +313,15 @@ function longitudinalAxis(wings: CadPart[], tails: CadPart[]): "x" | "y" {
   const dx = box.max.x - box.min.x;
   const dy = box.max.y - box.min.y;
   return dx <= dy ? "x" : "y";
+}
+
+function wingsAreVertical(wings: CadPart[]): boolean {
+  return wings.every((wing) => {
+    const dx = wing.boundingBox.max.x - wing.boundingBox.min.x;
+    const dy = wing.boundingBox.max.y - wing.boundingBox.min.y;
+    const dz = wing.boundingBox.max.z - wing.boundingBox.min.z;
+    return dz > 2 * dx || (dz > 2 * Math.min(dx, dy) && dz >= 0.5 * Math.max(dx, dy));
+  });
 }
 
 interface CombinedSurface {
@@ -317,14 +334,13 @@ interface CombinedSurface {
 
 function combineSurfaces(
   parts: CadPart[],
-  axis: "x" | "y",
+  axis: LongAxis,
   tails: CadPart[] = [],
   forcedAftSign?: 1 | -1,
 ): CombinedSurface {
   const box = mergeBoxes(parts);
   const areaM2 = Math.max(1e-6, parts.reduce((sum, part) => sum + planformArea(part), 0));
-  const spanAxis = axis === "x" ? "y" : "x";
-  const span = Math.max(1e-4, box.max[spanAxis] - box.min[spanAxis]);
+  const span = Math.max(1e-4, spanExtent(box, axis));
   const chord = Math.max(1e-4, box.max[axis] - box.min[axis]);
   const macM = Math.max(chord * 0.5, areaM2 / span);
   const aftSign = forcedAftSign ?? inferAftSign(box, axis, tails);
@@ -333,7 +349,31 @@ function combineSurfaces(
   return { areaM2, macM, le, aftSign, ac };
 }
 
-function inferAftSign(wingBox: CadPart["boundingBox"], axis: "x" | "y", tails: CadPart[]): 1 | -1 {
+function combineTailSurfaces(parts: CadPart[], axis: LongAxis, aftSign: 1 | -1): CombinedSurface {
+  const box = mergeBoxes(parts);
+  const areaM2 = Math.max(
+    0,
+    parts.reduce((sum, part) => sum + (axis === "z" ? planformArea(part) : effectiveHorizontalTailArea(part)), 0),
+  );
+  const span = Math.max(1e-4, spanExtent(box, axis));
+  const chord = Math.max(1e-4, box.max[axis] - box.min[axis]);
+  const macM = Math.max(chord * 0.5, Math.max(areaM2, 1e-6) / span);
+  const le = aftSign > 0 ? box.min[axis] : box.max[axis];
+  const ac = le + aftSign * 0.25 * macM;
+  return { areaM2, macM, le, aftSign, ac };
+}
+
+function spanExtent(box: CadPart["boundingBox"], axis: LongAxis): number {
+  const dx = box.max.x - box.min.x;
+  const dy = box.max.y - box.min.y;
+  const dz = box.max.z - box.min.z;
+  if (axis === "x") return Math.max(dy, dz);
+  if (axis === "y") return Math.max(dx, dz);
+  return Math.max(dx, dy);
+}
+
+function inferAftSign(wingBox: CadPart["boundingBox"], axis: LongAxis, tails: CadPart[]): 1 | -1 {
+  if (axis === "z") return -1;
   if (tails.length === 0) return 1;
   const wingC = 0.5 * (wingBox.min[axis] + wingBox.max[axis]);
   const tailBox = mergeBoxes(tails);
@@ -341,9 +381,36 @@ function inferAftSign(wingBox: CadPart["boundingBox"], axis: "x" | "y", tails: C
   return tailC >= wingC ? 1 : -1;
 }
 
+function liftingTailParts(parts: CadPart[], axis: LongAxis): CadPart[] {
+  const named = parts.filter((part) => !TAIL_FITTING_NAME.test(part.name));
+  const pool = named.length > 0 ? named : parts;
+  const areaOf = (part: CadPart) => (axis === "z" ? planformArea(part) : xyArea(part));
+  const total = pool.reduce((sum, part) => sum + areaOf(part), 0);
+  return pool.filter((part) => areaOf(part) >= 0.05 * Math.max(total, 1e-9));
+}
+
+export function effectiveHorizontalTailArea(part: CadPart): number {
+  const dx = Math.max(0, part.boundingBox.max.x - part.boundingBox.min.x);
+  const dy = Math.max(0, part.boundingBox.max.y - part.boundingBox.min.y);
+  const dz = Math.max(0, part.boundingBox.max.z - part.boundingBox.min.z);
+  const projected = dx * dy;
+  if (projected <= 1e-9) return 0;
+  if (dz > 3 * Math.max(dy, 1e-6) && dz >= dx) return 0;
+  let dihedral = 0;
+  if (dz > 0.15 * Math.max(dy, 1e-9)) {
+    dihedral = Math.atan2(dz, Math.max(dy, 1e-9));
+  }
+  const c = Math.cos(dihedral);
+  return projected * c * c;
+}
+
+function xyArea(part: CadPart): number {
+  return Math.max(0, part.boundingBox.max.x - part.boundingBox.min.x) * Math.max(0, part.boundingBox.max.y - part.boundingBox.min.y);
+}
+
 function detectTandem(
   wings: CadPart[],
-  axis: "x" | "y",
+  axis: LongAxis,
   macM: number,
 ): { rear: CombinedSurface } | null {
   if (wings.length < 2) return null;
@@ -394,8 +461,10 @@ function massCentroid(parts: CadPart[]): { massKg: number; centroid: Vec3 } {
   };
 }
 
-function axisCoord(p: Vec3, axis: "x" | "y"): number {
-  return axis === "x" ? p.x : p.y;
+function axisCoord(p: Vec3, axis: LongAxis): number {
+  if (axis === "x") return p.x;
+  if (axis === "y") return p.y;
+  return p.z;
 }
 
 function mergeBoxes(parts: CadPart[]): CadPart["boundingBox"] {
