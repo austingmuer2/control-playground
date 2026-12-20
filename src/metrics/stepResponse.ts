@@ -12,9 +12,20 @@ export interface StepMetrics {
   settled: boolean;
 }
 
+export interface AxisLiveMetrics {
+  overshootPct: number;
+  settlingTime: number | null;
+  steadyStateError: number;
+  riseTime: number | null;
+  settled: boolean;
+}
+
 export interface LiveMetricsSnapshot extends StepMetrics {
   elapsed: number;
   currentError: number;
+  projectionProgress: number;
+  x: AxisLiveMetrics;
+  z: AxisLiveMetrics;
 }
 
 const DEFAULT_BAND = 0.02;
@@ -114,13 +125,80 @@ export function computeStepResponseMetrics(
   };
 }
 
+class AxisTracker {
+  private y0 = 0;
+  private yf = 0;
+  private peakProgress = 0;
+  private t10: number | null = null;
+  private t90: number | null = null;
+  private lastOutside = 0;
+  private lastY = 0;
+  private lastT = 0;
+  private readonly band: number;
+
+  constructor(band: number) {
+    this.band = band;
+  }
+
+  reset(y0: number, yf: number): void {
+    this.y0 = y0;
+    this.yf = yf;
+    this.peakProgress = 0;
+    this.t10 = null;
+    this.t90 = null;
+    this.lastOutside = 0;
+    this.lastY = y0;
+    this.lastT = 0;
+    this.observe(0, y0);
+  }
+
+  observe(t: number, y: number): void {
+    const progress = normalizeProgress(y, this.y0, this.yf);
+    if (progress > this.peakProgress) {
+      this.peakProgress = progress;
+    }
+    if (this.t10 === null && progress >= 0.1) {
+      this.t10 = t;
+    }
+    if (this.t90 === null && progress >= 0.9) {
+      this.t90 = t;
+    }
+    const delta = absStep(this.y0, this.yf);
+    const err = Math.abs(y - this.yf);
+    const tol = delta < 1e-12 ? this.band : this.band * delta;
+    if (err > tol) {
+      this.lastOutside = t;
+    }
+    this.lastY = y;
+    this.lastT = t;
+  }
+
+  snapshot(): AxisLiveMetrics {
+    const delta = absStep(this.y0, this.yf);
+    const overshootPct = delta < 1e-12 ? 0 : Math.max(0, (this.peakProgress - 1) * 100);
+    const riseTime = this.t10 !== null && this.t90 !== null ? this.t90 - this.t10 : null;
+    const sse = Math.abs(this.lastY - this.yf);
+    const tol = delta < 1e-12 ? this.band : this.band * delta;
+    const settled = sse <= tol && this.lastT >= this.lastOutside - 1e-12;
+    return {
+      overshootPct,
+      settlingTime: settled ? this.lastOutside : null,
+      steadyStateError: sse,
+      riseTime,
+      settled,
+    };
+  }
+}
+
 /**
- * Live tracker for a 2-D waypoint step. Progress is measured as remaining
- * Euclidean distance to the new target, converted to a 0→1 response.
+ * Live tracker for a 2-D waypoint step.
+ *
+ * Aggregate progress is the signed projection of (p − p0) onto the start→target
+ * vector, so travelling past the target produces progress > 1 and a nonzero
+ * overshoot. Per-axis X/Z trackers report independent overshoot, rise, settle,
+ * and steady-state error.
  */
 export class StepResponseTracker {
-  private y0 = 0;
-  private yf = 1;
   private startX = 0;
   private startZ = 0;
   private targetX = 0;
@@ -132,12 +210,17 @@ export class StepResponseTracker {
   private lastOutside = 0;
   private peakTiltRad = 0;
   private lastError = 0;
+  private lastProgress = 0;
   private lastT = 0;
   private active = false;
   private readonly band: number;
+  private readonly axisX: AxisTracker;
+  private readonly axisZ: AxisTracker;
 
   constructor(band = DEFAULT_BAND) {
     this.band = band;
+    this.axisX = new AxisTracker(band);
+    this.axisZ = new AxisTracker(band);
   }
 
   reset(time: number, x: number, z: number, targetX: number, targetZ: number): void {
@@ -145,8 +228,6 @@ export class StepResponseTracker {
     this.startZ = z;
     this.targetX = targetX;
     this.targetZ = targetZ;
-    this.y0 = 0;
-    this.yf = 1;
     this.t0 = time;
     this.peakProgress = 0;
     this.t10 = null;
@@ -154,8 +235,11 @@ export class StepResponseTracker {
     this.lastOutside = 0;
     this.peakTiltRad = 0;
     this.lastError = Math.hypot(targetX - x, targetZ - z);
+    this.lastProgress = 0;
     this.lastT = 0;
     this.active = true;
+    this.axisX.reset(x, targetX);
+    this.axisZ.reset(z, targetZ);
     this.observe(time, x, z, 0);
   }
 
@@ -164,25 +248,25 @@ export class StepResponseTracker {
       return;
     }
     const t = Math.max(0, time - this.t0);
-    const initial = Math.hypot(this.targetX - this.startX, this.targetZ - this.startZ);
-    const remaining = Math.hypot(this.targetX - x, this.targetZ - z);
-    const progress = initial < 1e-9 ? 1 : 1 - remaining / initial;
-    const y = progress;
+    const dx = this.targetX - this.startX;
+    const dz = this.targetZ - this.startZ;
+    const len2 = dx * dx + dz * dz;
+    const progress = len2 < 1e-12 ? 1 : ((x - this.startX) * dx + (z - this.startZ) * dz) / len2;
 
-    if (y > this.peakProgress) {
-      this.peakProgress = y;
+    if (progress > this.peakProgress) {
+      this.peakProgress = progress;
     }
-    if (this.t10 === null && y >= 0.1) {
+    if (this.t10 === null && progress >= 0.1) {
       this.t10 = t;
     }
-    if (this.t90 === null && y >= 0.9) {
+    if (this.t90 === null && progress >= 0.9) {
       this.t90 = t;
     }
 
-    const delta = absStep(this.y0, this.yf);
-    const err = Math.abs(y - this.yf);
-    const tol = this.band * delta;
-    if (err > tol) {
+    const remaining = Math.hypot(this.targetX - x, this.targetZ - z);
+    const initial = Math.hypot(dx, dz);
+    const tol = initial < 1e-12 ? this.band : this.band * initial;
+    if (remaining > tol) {
       this.lastOutside = t;
     }
 
@@ -191,11 +275,21 @@ export class StepResponseTracker {
       this.peakTiltRad = tilt;
     }
 
+    this.axisX.observe(t, x);
+    this.axisZ.observe(t, z);
     this.lastError = remaining;
+    this.lastProgress = progress;
     this.lastT = t;
   }
 
   snapshot(): LiveMetricsSnapshot {
+    const emptyAxis: AxisLiveMetrics = {
+      overshootPct: 0,
+      settlingTime: null,
+      steadyStateError: 0,
+      riseTime: null,
+      settled: false,
+    };
     if (!this.active) {
       return {
         overshootPct: null,
@@ -206,6 +300,9 @@ export class StepResponseTracker {
         settled: false,
         elapsed: 0,
         currentError: 0,
+        projectionProgress: 0,
+        x: emptyAxis,
+        z: emptyAxis,
       };
     }
 
@@ -215,6 +312,8 @@ export class StepResponseTracker {
     const inBand = this.lastError <= this.band * initial;
     const settled = inBand && this.lastT >= this.lastOutside;
     const settlingTime = settled ? this.lastOutside : null;
+    const x = this.axisX.snapshot();
+    const z = this.axisZ.snapshot();
 
     return {
       overshootPct,
@@ -225,6 +324,9 @@ export class StepResponseTracker {
       settled,
       elapsed: this.lastT,
       currentError: this.lastError,
+      projectionProgress: this.lastProgress,
+      x,
+      z,
     };
   }
 }

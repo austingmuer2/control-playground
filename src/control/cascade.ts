@@ -1,31 +1,31 @@
-import { clamp, DEFAULT_PARAMS, hoverThrustTotal } from "../sim/params";
-import type { QuadParams, QuadState, RotorThrusts, Vec2 } from "../sim/types";
+import { clamp, cloneParams, DEFAULT_PARAMS, hoverThrustTotal } from "../sim/params";
+import type { QuadParams, QuadState, Vec2 } from "../sim/types";
+import { allocateAttitudePriority } from "./allocation";
 import { cloneGains, DEFAULT_GAINS, type CascadeGains } from "./gains";
 import { PidController, type PidGains } from "./pid";
+import type { ControlOutput, Controller, ControllerDiagnostics } from "./types";
 
-export interface ControlOutput {
-  thrusts: RotorThrusts;
-  totalThrust: number;
-  thetaDes: number;
-  thrustDes: number;
-  torque: number;
-}
+export type { ControlOutput };
 
 /**
  * Cascaded PID:
  *   outer x  → desired tilt (clamped)
  *   outer z  → collective thrust with gravity feedforward and tilt compensation
  *   inner θ  → differential rotor torque
+ * Allocation preserves attitude authority when a rotor saturates.
  */
-export class CascadedPid {
-  private readonly params: QuadParams;
+export class CascadedPid implements Controller {
+  readonly id = "pid" as const;
+  readonly name = "Cascaded PID";
+  private params: QuadParams;
   private readonly pidX: PidController;
   private readonly pidZ: PidController;
   private readonly pidTheta: PidController;
   private gains: CascadeGains;
+  private lastSaturated = false;
 
   constructor(params: QuadParams = DEFAULT_PARAMS, gains: CascadeGains = DEFAULT_GAINS) {
-    this.params = params;
+    this.params = cloneParams(params);
     this.gains = cloneGains(gains);
 
     const maxTilt = params.maxTilt;
@@ -81,14 +81,40 @@ export class CascadedPid {
     return cloneGains(this.gains);
   }
 
-  reset(): void {
+  setVehicleParams(params: QuadParams): void {
+    this.params = cloneParams(params);
+    this.pidX.setLimits(-params.maxTilt, params.maxTilt, -params.maxTilt, params.maxTilt);
+    const hover = hoverThrustTotal(params);
+    const maxTotal = 2 * params.maxThrustPerRotor;
+    this.pidZ.setLimits(-hover, maxTotal - hover, -hover, maxTotal);
+    const maxTorque = params.armLength * params.maxThrustPerRotor;
+    this.pidTheta.setLimits(-maxTorque, maxTorque, -maxTorque, maxTorque);
+  }
+
+  reset(_state?: QuadState, _ref?: Vec2): void {
     this.pidX.reset();
     this.pidZ.reset();
     this.pidTheta.reset();
+    this.lastSaturated = false;
+  }
+
+  setReference(_ref: Vec2): void {
+    // Keep integrator / derivative history so wind trim survives waypoint clicks.
+  }
+
+  getIntegrators(): { x: number; z: number; theta: number } {
+    return {
+      x: this.pidX.getIntegrator(),
+      z: this.pidZ.getIntegrator(),
+      theta: this.pidTheta.getIntegrator(),
+    };
+  }
+
+  diagnostics(): ControllerDiagnostics {
+    return { solveMs: 0, saturated: this.lastSaturated };
   }
 
   update(state: QuadState, target: Vec2, dt: number): ControlOutput {
-    // Positive tilt produces −x acceleration, so the x-loop command is negated.
     const thetaDes = -this.pidX.update(target.x, state.x, dt);
 
     const extraThrust = this.pidZ.update(target.z, state.z, dt);
@@ -100,27 +126,17 @@ export class CascadedPid {
     );
 
     const torque = this.pidTheta.update(thetaDes, state.theta, dt);
-
-    const half = thrustDes / 2;
-    const diff = torque / (2 * this.params.armLength);
-    let left = clamp(half - diff, this.params.minThrustPerRotor, this.params.maxThrustPerRotor);
-    let right = clamp(half + diff, this.params.minThrustPerRotor, this.params.maxThrustPerRotor);
-
-    // Re-center collective if one rotor saturates so attitude priority is preserved
-    // without exceeding per-rotor limits.
-    const allocated = left + right;
-    if (allocated > 0 && Math.abs(allocated - thrustDes) > 1e-9) {
-      const scale = thrustDes / allocated;
-      left = clamp(left * scale, this.params.minThrustPerRotor, this.params.maxThrustPerRotor);
-      right = clamp(right * scale, this.params.minThrustPerRotor, this.params.maxThrustPerRotor);
-    }
+    const allocated = allocateAttitudePriority(thrustDes, torque, this.params);
+    this.lastSaturated = allocated.saturated;
 
     return {
-      thrusts: { left, right },
-      totalThrust: left + right,
+      thrusts: allocated.thrusts,
+      totalThrust: allocated.thrusts.left + allocated.thrusts.right,
       thetaDes,
       thrustDes,
       torque,
+      saturated: allocated.saturated,
+      solveMs: 0,
     };
   }
 }

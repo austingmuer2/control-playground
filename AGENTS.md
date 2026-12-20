@@ -2,19 +2,22 @@
 
 ## Purpose & scope
 
-Control Playground is a Live Control-Loop & Fault Playground: a browser lab for watching feedback controllers fly a vehicle, starting with a v1 2D quadrotor PID sandbox and growing toward PID/LQR/MPC plus a fault-injection Arena.
+Control Playground is a Live Control-Loop & Fault Playground: a browser lab for watching feedback controllers fly a vehicle. v2 adds a parametric aircraft builder, live design-chokepoint diagnostics, a deterministic PID / LQR / MPC Arena, fault injection, challenge presets, and shareable scenario URLs.
 
 Out of scope: private flight code, auto-merging, and unapproved public deploys.
 
 ## Repo layout
 
-- `src/sim/` — planar 2D quadrotor plant, RK4 integrator, wind gust model, simulation clock
-- `src/control/` — cascaded PID (position → altitude → attitude) with anti-windup
-- `src/metrics/` — step-response metrics tracker
-- `src/render/` — Canvas 2D arena and rolling telemetry plots
-- `src/ui/` — dark-mode engineering controls
+- `src/sim/` — planar plant, RK4, wind, actuators, sensors, faults, lockstep Arena runner, vehicle/scenario presets
+- `src/control/` — cascaded PID, attitude-priority mixer, DARE LQR/LQI, constrained MPC, QP solver
+- `src/analysis/` — live design-chokepoint diagnostics
+- `src/advisor/` — headless Stress Suite, diagnosis, and suggested fixes
+- `src/metrics/` — signed-projection and per-axis step-response tracker
+- `src/math/` — dense linear algebra and seeded PRNG
+- `src/render/` — Canvas 2D arena overlays and rolling plots
+- `src/ui/` — controls, formatting, URL config serialization
 - `src/main.ts` — app bootstrap
-- `tests/` — Vitest unit tests for plant, controller, metrics, and determinism
+- `tests/` — Vitest unit tests
 - `index.html` — browser entry
 - `.github/workflows/ci.yml` — typecheck, lint, test, and build
 

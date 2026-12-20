@@ -3,17 +3,17 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Control Playground — 2D Quadrotor PID Sandbox</title>
+    <title>Control Playground — v2.1 Cockpit</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23070b14'/><path d='M6 16h20M16 8v16' stroke='%234fd2c2' stroke-width='2'/><circle cx='16' cy='16' r='3' fill='%23f0b45a'/></svg>" />
   </head>
   <body>
     <div id="app">
       <header class="topbar">
         <div>
-          <p class="eyebrow">Live Control-Loop Playground · v1</p>
-          <h1>2D Quadrotor PID Sandbox</h1>
+          <p class="eyebrow">Live Control-Loop Playground · v2.1</p>
+          <h1>Cockpit & Design Advisor</h1>
         </div>
-        <p class="subtitle">Zero-install 60 fps canvas lab · cascaded PID · RK4 @ 240 Hz</p>
+        <p class="subtitle">PID · LQR/LQI · MPC · Design Check · 60 fps canvas</p>
       </header>
 
       <main class="layout">
@@ -22,7 +22,7 @@
             <div class="canvas-card arena-card">
               <canvas id="arena" aria-label="Quadrotor arena"></canvas>
             </div>
-            <p class="arena-hint">Click the arena to set a waypoint</p>
+            <div class="diagnosis-strip" id="diagnosis-strip" role="status">Live diagnosis will appear here.</div>
           </div>
           <div class="canvas-card plots-card">
             <canvas id="plots" aria-label="Live telemetry plots"></canvas>
@@ -30,65 +30,167 @@
         </section>
 
         <aside class="sidebar">
-          <section class="panel">
-            <h2>Simulation</h2>
-            <div class="btn-row">
+          <section class="action-bar panel">
+            <div class="btn-row wrap">
               <button id="btn-pause" type="button">Pause</button>
-              <button id="btn-reset" type="button">Reset State</button>
-            </div>
-            <div class="btn-row">
+              <button id="btn-reset" type="button">Reset</button>
               <button id="btn-speed-05" type="button">0.5×</button>
               <button id="btn-speed-1" type="button" class="active">1×</button>
               <button id="btn-speed-2" type="button">2×</button>
+              <button id="btn-gust" type="button">Wind Gust</button>
+              <button id="btn-copy-link" type="button">Copy Link</button>
             </div>
-          </section>
-
-          <section class="panel">
-            <h2>Wind gust</h2>
-            <label class="slider-row">
-              <span>Strength <strong id="gust-strength-val">2.4</strong> N</span>
-              <input id="gust-strength" type="range" min="0.2" max="6" step="0.1" value="2.4" />
-            </label>
-            <label class="slider-row">
-              <span>Direction <strong id="gust-direction-val">0°</strong></span>
-              <input id="gust-direction" type="range" min="0" max="360" step="1" value="0" />
-            </label>
-            <button id="btn-gust" type="button" class="wide">Trigger Wind Gust</button>
-          </section>
-
-          <section class="panel metrics">
-            <h2>Step response</h2>
-            <dl>
-              <div><dt>Status</dt><dd id="metric-status">tracking</dd></div>
-              <div><dt>Overshoot</dt><dd id="metric-overshoot">—</dd></div>
-              <div><dt>Settling time</dt><dd id="metric-settling">—</dd></div>
-              <div><dt>Steady-state error</dt><dd id="metric-sse">—</dd></div>
-              <div><dt>Rise time</dt><dd id="metric-rise">—</dd></div>
-              <div><dt>Peak tilt</dt><dd id="metric-tilt">—</dd></div>
-            </dl>
-          </section>
-
-          <section class="panel">
-            <div class="panel-head">
-              <h2>PID gains</h2>
-              <button id="btn-reset-gains" type="button">Reset Gains</button>
+            <div class="btn-row wrap">
+              <label class="slider-row compact">Scenario
+                <select id="scenario-select"></select>
+              </label>
+              <label class="slider-row compact">Gust N <strong id="gust-strength-val">2.4</strong>
+                <input id="gust-strength" type="range" min="0.2" max="6" step="0.1" value="2.4" />
+              </label>
+              <label class="slider-row compact">Dir <strong id="gust-direction-val">0°</strong>
+                <input id="gust-direction" type="range" min="0" max="360" step="1" value="0" />
+              </label>
             </div>
-
-            <h3>Horizontal x → tilt</h3>
-            <label class="slider-row"><span>Kp <strong id="x-kp-val">0.380</strong></span><input id="x-kp" type="range" /></label>
-            <label class="slider-row"><span>Ki <strong id="x-ki-val">0.040</strong></span><input id="x-ki" type="range" /></label>
-            <label class="slider-row"><span>Kd <strong id="x-kd-val">0.200</strong></span><input id="x-kd" type="range" /></label>
-
-            <h3>Altitude z → thrust</h3>
-            <label class="slider-row"><span>Kp <strong id="z-kp-val">6.400</strong></span><input id="z-kp" type="range" /></label>
-            <label class="slider-row"><span>Ki <strong id="z-ki-val">2.200</strong></span><input id="z-ki" type="range" /></label>
-            <label class="slider-row"><span>Kd <strong id="z-kd-val">3.100</strong></span><input id="z-kd" type="range" /></label>
-
-            <h3>Attitude θ → torque</h3>
-            <label class="slider-row"><span>Kp <strong id="th-kp-val">0.720</strong></span><input id="th-kp" type="range" /></label>
-            <label class="slider-row"><span>Ki <strong id="th-ki-val">0.050</strong></span><input id="th-ki" type="range" /></label>
-            <label class="slider-row"><span>Kd <strong id="th-kd-val">0.070</strong></span><input id="th-kd" type="range" /></label>
+            <p class="hint" id="copy-status"></p>
           </section>
+
+          <div class="tab-row" role="tablist">
+            <button type="button" class="tab active" data-tab="design" role="tab">Design Check</button>
+            <button type="button" class="tab" data-tab="aircraft" role="tab">Aircraft</button>
+            <button type="button" class="tab" data-tab="faults" role="tab">Faults</button>
+            <button type="button" class="tab" data-tab="tuning" role="tab">Tuning</button>
+            <button type="button" class="tab" data-tab="compare" role="tab">Compare</button>
+          </div>
+
+          <div class="tab-panels">
+            <section class="panel tab-panel active" data-panel="design">
+              <div class="panel-head">
+                <h2>Design Check</h2>
+                <button id="btn-run-check" type="button">Run Design Check</button>
+              </div>
+              <p class="hint" id="design-class">Run the 4-test Stress Suite on the current airframe and controllers.</p>
+              <p class="hint" id="design-score"></p>
+              <div id="stress-results"></div>
+              <h3>Suggested Fixes</h3>
+              <div id="fix-list"></div>
+              <div class="btn-row">
+                <button id="btn-undo" type="button" disabled>Undo</button>
+              </div>
+              <p class="hint" id="retest-delta"></p>
+            </section>
+
+            <section class="panel tab-panel" data-panel="aircraft">
+              <h2>Aircraft</h2>
+              <div class="btn-row wrap" id="vehicle-presets"></div>
+              <label class="slider-row"><span>Mass <button type="button" class="tip-badge" data-tip="mass">?</button> <strong id="veh-mass-val">0.50</strong> kg</span><input id="veh-mass" type="range" /></label>
+              <label class="slider-row"><span>Arm Length <button type="button" class="tip-badge" data-tip="arm">?</button> <strong id="veh-arm-val">0.170</strong> m</span><input id="veh-arm" type="range" /></label>
+              <label class="slider-row"><span>Moment of Inertia <button type="button" class="tip-badge" data-tip="inertia">?</button> <strong id="veh-inertia-val">0.0023</strong> kg·m²</span><input id="veh-inertia" type="range" /></label>
+              <label class="slider-row"><span>Max Rotor Thrust <button type="button" class="tip-badge" data-tip="tmax">?</button> <strong id="veh-tmax-val">7.5</strong> N</span><input id="veh-tmax" type="range" /></label>
+              <label class="slider-row"><span>ESC Lag τ_m <button type="button" class="tip-badge" data-tip="tau">?</button> <strong id="veh-tau-val">0.000</strong> s</span><input id="veh-tau" type="range" /></label>
+              <h3>Design chokepoints</h3>
+              <dl id="chokepoint-list"></dl>
+            </section>
+
+            <section class="panel tab-panel" data-panel="faults">
+              <h2>Faults</h2>
+              <label class="slider-row"><span>Motor side</span>
+                <select id="fault-side">
+                  <option value="none">None</option>
+                  <option value="left">Left rotor</option>
+                  <option value="right">Right rotor</option>
+                </select>
+              </label>
+              <label class="slider-row"><span>Motor loss <button type="button" class="tip-badge" data-tip="motorLoss">?</button> <strong id="fault-mloss-val">0</strong>%</span><input id="fault-mloss" type="range" min="0" max="80" step="1" value="0" /></label>
+              <div class="btn-row wrap">
+                <button id="btn-severe-motor" type="button">Severe Motor Fault</button>
+                <button id="btn-quick-sag" type="button">20% Battery Sag</button>
+                <button id="btn-quick-lag" type="button">100 ms Sensor Lag</button>
+              </div>
+              <label class="check"><input id="fault-mlag" type="checkbox" /> ESC Lag τ_m</label>
+              <label class="slider-row"><span>Battery sag <button type="button" class="tip-badge" data-tip="sag">?</button> <strong id="fault-sag-val">0</strong>%</span><input id="fault-sag" type="range" min="0" max="60" step="1" value="0" /></label>
+              <label class="slider-row"><span>Sensor lag <button type="button" class="tip-badge" data-tip="sensorLag">?</button> <strong id="fault-slag-val">0</strong> ms</span><input id="fault-slag" type="range" min="0" max="200" step="5" value="0" /></label>
+              <label class="slider-row"><span>IMU noise σ <button type="button" class="tip-badge" data-tip="noise">?</button> <strong id="fault-noise-val">0.000</strong></span><input id="fault-noise" type="range" min="0" max="0.12" step="0.002" value="0" /></label>
+              <label class="check"><input id="fault-est" type="checkbox" checked /> Complementary / α-β estimator</label>
+              <label class="check"><input id="fault-gps" type="checkbox" /> GPS dropout <button type="button" class="tip-badge" data-tip="gps">?</button></label>
+              <label class="slider-row"><span>Dropout duration <strong id="fault-gpsT-val">1.2</strong> s</span><input id="fault-gpsT" type="range" min="0.2" max="4" step="0.1" value="1.2" /></label>
+            </section>
+
+            <section class="panel tab-panel" data-panel="tuning">
+              <h2>Tuning</h2>
+              <div class="btn-row">
+                <button id="btn-mode-solo" type="button">Solo</button>
+                <button id="btn-mode-arena" type="button" class="active">Arena</button>
+              </div>
+              <label class="check"><input id="en-pid" type="checkbox" checked /> PID <span class="model">reactive springs & brakes</span></label>
+              <label class="check"><input id="en-lqr" type="checkbox" checked /> LQR/LQI <span class="model">math-optimal speed vs. effort balance</span></label>
+              <label class="check"><input id="en-mpc" type="checkbox" checked /> MPC <span class="model">looks ahead and respects hard tilt/thrust limits</span></label>
+              <label class="slider-row" id="solo-row"><span>Solo controller</span>
+                <select id="solo-controller">
+                  <option value="pid">PID</option>
+                  <option value="lqr">LQR/LQI</option>
+                  <option value="mpc">MPC</option>
+                </select>
+              </label>
+              <div class="panel-head">
+                <h3>PID gains</h3>
+                <div class="btn-row">
+                  <button id="btn-autoscale-pid" type="button">Auto-Scale PID</button>
+                  <button id="btn-reset-gains" type="button">Reset Gains</button>
+                </div>
+              </div>
+              <h3>Horizontal x → tilt</h3>
+              <label class="slider-row"><span>Kp <button type="button" class="tip-badge" data-tip="kp">?</button> <strong id="x-kp-val">0.380</strong></span><input id="x-kp" type="range" /></label>
+              <label class="slider-row"><span>Ki <button type="button" class="tip-badge" data-tip="ki">?</button> <strong id="x-ki-val">0.040</strong></span><input id="x-ki" type="range" /></label>
+              <label class="slider-row"><span>Kd <button type="button" class="tip-badge" data-tip="kd">?</button> <strong id="x-kd-val">0.200</strong></span><input id="x-kd" type="range" /></label>
+              <h3>Altitude z → thrust</h3>
+              <label class="slider-row"><span>Kp <button type="button" class="tip-badge" data-tip="kp">?</button> <strong id="z-kp-val">6.400</strong></span><input id="z-kp" type="range" /></label>
+              <label class="slider-row"><span>Ki <button type="button" class="tip-badge" data-tip="ki">?</button> <strong id="z-ki-val">2.200</strong></span><input id="z-ki" type="range" /></label>
+              <label class="slider-row"><span>Kd <button type="button" class="tip-badge" data-tip="kd">?</button> <strong id="z-kd-val">3.100</strong></span><input id="z-kd" type="range" /></label>
+              <h3>Attitude θ → torque</h3>
+              <label class="slider-row"><span>Kp <button type="button" class="tip-badge" data-tip="kp">?</button> <strong id="th-kp-val">0.720</strong></span><input id="th-kp" type="range" /></label>
+              <label class="slider-row"><span>Ki <button type="button" class="tip-badge" data-tip="ki">?</button> <strong id="th-ki-val">0.050</strong></span><input id="th-ki" type="range" /></label>
+              <label class="slider-row"><span>Kd <button type="button" class="tip-badge" data-tip="kd">?</button> <strong id="th-kd-val">0.070</strong></span><input id="th-kd" type="range" /></label>
+              <h3>LQR/LQI weights</h3>
+              <label class="slider-row"><span>Q scale <button type="button" class="tip-badge" data-tip="lqrQ">?</button> <strong id="lqr-q-val">1.00</strong></span><input id="lqr-q" type="range" min="0.2" max="4" step="0.05" value="1" /></label>
+              <label class="slider-row"><span>R scale <button type="button" class="tip-badge" data-tip="lqrR">?</button> <strong id="lqr-r-val">1.00</strong></span><input id="lqr-r" type="range" min="0.2" max="4" step="0.05" value="1" /></label>
+              <label class="slider-row"><span>Integral Q <button type="button" class="tip-badge" data-tip="lqrQi">?</button> <strong id="lqr-qi-val">1.00</strong></span><input id="lqr-qi" type="range" min="0" max="4" step="0.05" value="1" /></label>
+              <h3>MPC weights</h3>
+              <label class="slider-row"><span>Q scale <button type="button" class="tip-badge" data-tip="mpcQ">?</button> <strong id="mpc-q-val">1.00</strong></span><input id="mpc-q" type="range" min="0.2" max="4" step="0.05" value="1" /></label>
+              <label class="slider-row"><span>R scale <button type="button" class="tip-badge" data-tip="mpcR">?</button> <strong id="mpc-r-val">1.00</strong></span><input id="mpc-r" type="range" min="0.2" max="4" step="0.05" value="1" /></label>
+            </section>
+
+            <section class="panel tab-panel" data-panel="compare">
+              <h2>Compare</h2>
+              <div class="table-wrap">
+                <table id="compare-table">
+                  <thead>
+                    <tr>
+                      <th>Controller</th>
+                      <th>Overshoot <button type="button" class="tip-badge" data-tip="overshoot">?</button></th>
+                      <th>Settling Time <button type="button" class="tip-badge" data-tip="settle">?</button></th>
+                      <th>Steady-State Error <button type="button" class="tip-badge" data-tip="sse">?</button></th>
+                      <th>Peak tilt</th>
+                      <th>Saturation % <button type="button" class="tip-badge" data-tip="satpct">?</button></th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody id="compare-body"></tbody>
+                </table>
+              </div>
+              <section class="metrics">
+                <h3>Step response</h3>
+                <dl>
+                  <div><dt>Status</dt><dd id="metric-status">tracking</dd></div>
+                  <div><dt>Overshoot</dt><dd id="metric-overshoot">—</dd></div>
+                  <div><dt>X / Z overshoot</dt><dd id="metric-overshoot-axes">—</dd></div>
+                  <div><dt>Settling Time</dt><dd id="metric-settling">—</dd></div>
+                  <div><dt>Steady-State Error</dt><dd id="metric-sse">—</dd></div>
+                  <div><dt>Rise time</dt><dd id="metric-rise">—</dd></div>
+                  <div><dt>Peak tilt</dt><dd id="metric-tilt">—</dd></div>
+                </dl>
+              </section>
+            </section>
+          </div>
         </aside>
       </main>
     </div>

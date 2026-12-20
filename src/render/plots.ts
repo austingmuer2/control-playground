@@ -1,30 +1,33 @@
+import type { ControllerId } from "../control/types";
+import { CONTROLLER_COLORS } from "../control/types";
 import { THEME } from "./theme";
 
 export interface PlotSeries {
   label: string;
   color: string;
   values: number[];
+  dashed?: boolean;
 }
 
 export interface PlotPanel {
   title: string;
   unit: string;
   series: PlotSeries[];
-  yMin?: number;
-  yMax?: number;
+}
+
+interface AgentSeries {
+  x: number[];
+  z: number[];
+  thetaDeg: number[];
+  thrustTotal: number[];
 }
 
 export class PlotBuffer {
   readonly capacity: number;
   readonly time: number[] = [];
-  readonly x: number[] = [];
   readonly xDes: number[] = [];
-  readonly z: number[] = [];
   readonly zDes: number[] = [];
-  readonly thetaDeg: number[] = [];
-  readonly thrustTotal: number[] = [];
-  readonly thrustLeft: number[] = [];
-  readonly thrustRight: number[] = [];
+  private readonly agents = new Map<ControllerId, AgentSeries>();
 
   constructor(capacity = 480) {
     this.capacity = capacity;
@@ -32,47 +35,46 @@ export class PlotBuffer {
 
   clear(): void {
     this.time.length = 0;
-    this.x.length = 0;
     this.xDes.length = 0;
-    this.z.length = 0;
     this.zDes.length = 0;
-    this.thetaDeg.length = 0;
-    this.thrustTotal.length = 0;
-    this.thrustLeft.length = 0;
-    this.thrustRight.length = 0;
+    this.agents.clear();
   }
 
-  push(sample: {
-    t: number;
-    x: number;
-    xDes: number;
-    z: number;
-    zDes: number;
-    thetaDeg: number;
-    thrustTotal: number;
-    thrustLeft: number;
-    thrustRight: number;
-  }): void {
-    this.time.push(sample.t);
-    this.x.push(sample.x);
-    this.xDes.push(sample.xDes);
-    this.z.push(sample.z);
-    this.zDes.push(sample.zDes);
-    this.thetaDeg.push(sample.thetaDeg);
-    this.thrustTotal.push(sample.thrustTotal);
-    this.thrustLeft.push(sample.thrustLeft);
-    this.thrustRight.push(sample.thrustRight);
+  push(
+    t: number,
+    target: { x: number; z: number },
+    samples: Array<{ id: ControllerId; x: number; z: number; thetaDeg: number; thrustTotal: number }>,
+  ): void {
+    this.time.push(t);
+    this.xDes.push(target.x);
+    this.zDes.push(target.z);
+    for (const sample of samples) {
+      const series = this.agents.get(sample.id) ?? { x: [], z: [], thetaDeg: [], thrustTotal: [] };
+      series.x.push(sample.x);
+      series.z.push(sample.z);
+      series.thetaDeg.push(sample.thetaDeg);
+      series.thrustTotal.push(sample.thrustTotal);
+      this.agents.set(sample.id, series);
+    }
     if (this.time.length > this.capacity) {
       this.time.shift();
-      this.x.shift();
       this.xDes.shift();
-      this.z.shift();
       this.zDes.shift();
-      this.thetaDeg.shift();
-      this.thrustTotal.shift();
-      this.thrustLeft.shift();
-      this.thrustRight.shift();
+      for (const series of this.agents.values()) {
+        series.x.shift();
+        series.z.shift();
+        series.thetaDeg.shift();
+        series.thrustTotal.shift();
+      }
     }
+  }
+
+  agent(id: ControllerId): AgentSeries | undefined {
+    return this.agents.get(id);
+  }
+
+  ids(): ControllerId[] {
+    return [...this.agents.keys()];
   }
 }
 
@@ -96,31 +98,26 @@ export class PlotRenderer {
     ctx.fillStyle = THEME.panel;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
+    const pos: PlotSeries[] = [
+      { label: "x*", color: THEME.muted, values: buffer.xDes, dashed: true },
+      { label: "z*", color: THEME.plotZ, values: buffer.zDes, dashed: true },
+    ];
+    const tilt: PlotSeries[] = [];
+    const thrust: PlotSeries[] = [];
+    for (const id of buffer.ids()) {
+      const series = buffer.agent(id);
+      if (!series) continue;
+      const color = CONTROLLER_COLORS[id];
+      pos.push({ label: `${id} x`, color, values: series.x });
+      pos.push({ label: `${id} z`, color, values: series.z, dashed: true });
+      tilt.push({ label: id, color, values: series.thetaDeg });
+      thrust.push({ label: id, color, values: series.thrustTotal });
+    }
+
     const panels: PlotPanel[] = [
-      {
-        title: "Position",
-        unit: "m",
-        series: [
-          { label: "x", color: THEME.plotX, values: buffer.x },
-          { label: "x*", color: THEME.plotX, values: buffer.xDes },
-          { label: "z", color: THEME.plotZ, values: buffer.z },
-          { label: "z*", color: THEME.plotZ, values: buffer.zDes },
-        ],
-      },
-      {
-        title: "Tilt θ",
-        unit: "deg",
-        series: [{ label: "θ", color: THEME.plotTheta, values: buffer.thetaDeg }],
-      },
-      {
-        title: "Thrust",
-        unit: "N",
-        series: [
-          { label: "T", color: THEME.plotTotal, values: buffer.thrustTotal },
-          { label: "L", color: THEME.plotLeft, values: buffer.thrustLeft },
-          { label: "R", color: THEME.plotRight, values: buffer.thrustRight },
-        ],
-      },
+      { title: "Position", unit: "m", series: pos },
+      { title: "Tilt θ", unit: "deg", series: tilt },
+      { title: "Thrust", unit: "N", series: thrust },
     ];
 
     const gap = 8 * this.dpr();
@@ -131,14 +128,7 @@ export class PlotRenderer {
     });
   }
 
-  private drawPanel(
-    panel: PlotPanel,
-    x: number,
-    y: number,
-    w: number,
-    h: number,
-    time: number[],
-  ): void {
+  private drawPanel(panel: PlotPanel, x: number, y: number, w: number, h: number, time: number[]): void {
     const { ctx } = this;
     const dpr = this.dpr();
     ctx.fillStyle = THEME.panelAlt;
@@ -153,10 +143,8 @@ export class PlotRenderer {
     let legendX = x + 118 * dpr;
     panel.series.forEach((series) => {
       ctx.fillStyle = series.color;
-      ctx.globalAlpha = series.label.endsWith("*") ? 0.7 : 1;
       ctx.fillText(series.label, legendX, y + 16 * dpr);
       legendX += ctx.measureText(series.label).width + 10 * dpr;
-      ctx.globalAlpha = 1;
     });
 
     const padL = 46 * dpr;
@@ -169,8 +157,8 @@ export class PlotRenderer {
     const plotH = h - padT - padB;
 
     const values = panel.series.flatMap((s) => s.values);
-    let yMin = panel.yMin ?? (values.length ? Math.min(...values) : -1);
-    let yMax = panel.yMax ?? (values.length ? Math.max(...values) : 1);
+    let yMin = values.length ? Math.min(...values) : -1;
+    let yMax = values.length ? Math.max(...values) : 1;
     if (!Number.isFinite(yMin) || !Number.isFinite(yMax)) {
       yMin = -1;
       yMax = 1;
@@ -207,23 +195,18 @@ export class PlotRenderer {
         return;
       }
       ctx.strokeStyle = series.color;
-      ctx.globalAlpha = series.label.endsWith("*") ? 0.55 : 1;
-      ctx.setLineDash(series.label.endsWith("*") ? [4 * dpr, 4 * dpr] : []);
+      ctx.setLineDash(series.dashed ? [4 * dpr, 4 * dpr] : []);
       ctx.lineWidth = 1.6 * dpr;
       ctx.beginPath();
       series.values.forEach((value, i) => {
         const t = time[i] ?? t0;
         const px = plotX + ((t - t0) / tSpan) * plotW;
         const py = plotY + ((yMax - value) / (yMax - yMin)) * plotH;
-        if (i === 0) {
-          ctx.moveTo(px, py);
-        } else {
-          ctx.lineTo(px, py);
-        }
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
       });
       ctx.stroke();
       ctx.setLineDash([]);
-      ctx.globalAlpha = 1;
     });
   }
 

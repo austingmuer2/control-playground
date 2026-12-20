@@ -1,17 +1,15 @@
 # Control Playground
 
-Zero-install 60 fps browser sandbox for a planar 2D quadrotor under cascaded PID control. Click the arena to send a waypoint, retune gains live, and inject decaying wind gusts while watching step-response metrics.
-
-This is v1 of a Live Control-Loop & Fault Playground. Later milestones add LQR/MPC and a fault-injection Arena.
+Zero-install 60 fps browser lab for a planar 2D quadrotor. v2 is an early-stage aircraft and fault prototyping bench plus a deterministic controller Arena: cascaded PID, LQR/LQI, and constrained MPC fly the same vehicle, waypoints, wind, and faults side by side.
 
 ## Features
 
-- Textbook 2D quadrotor plant (RK4, 240 Hz) with drag, rotor saturation, and wind
-- Cascaded PID: horizontal position → tilt, altitude → collective thrust, attitude → differential torque
-- Click-to-waypoint arena with trajectory trail, thrust-scaled rotor plumes, and gust indicator
-- Live rolling plots for position, tilt, and rotor thrusts
-- Step-response readout: overshoot, settling time, steady-state error, rise time, peak tilt
-- Pause / reset / 0.5×–2× speed, gain sliders, and a manual wind-gust trigger
+- Parametric vehicle builder with presets (`Agile 5" Quad`, `Balanced Trainer`, `Heavy-Lift Cargo`, `Underpowered Payload Rig`) and live mass / arm / inertia / thrust / motor-lag sliders
+- Live design-chokepoint panel: hover TWR, tilt and lateral-accel authority, attitude authority, saturation headroom, motor-loss margin
+- Lockstep Arena with color-coded overlay vehicles, trails, plots, and a comparison table
+- Fault injection: motor degradation, ESC lag, battery sag, sensor lag/noise, GPS dropout
+- Challenge presets and a Copy Scenario Link button
+- Click-to-waypoint arena; waypoint changes keep controller trim
 
 ## Local development
 
@@ -31,17 +29,15 @@ npm run build
 
 ## Architecture
 
-Headless simulation and math stay separate from rendering and DOM UI:
-
 | Path | Role |
 | --- | --- |
-| `src/sim/` | Plant, RK4 integrator, wind model, simulation clock |
-| `src/control/` | Cascaded PID and default gains |
-| `src/metrics/` | Step-response tracker |
+| `src/sim/` | Plant, actuators, sensors, faults, lockstep runner, presets |
+| `src/control/` | PID, mixer, DARE LQR/LQI, MPC |
+| `src/analysis/` | Chokepoint diagnostics |
+| `src/metrics/` | Live signed-projection and per-axis metrics |
 | `src/render/` | Arena canvas and telemetry plots |
-| `src/ui/` | Controls and metric formatting |
-| `src/main.ts` | Bootstrap and 60 fps loop |
-| `tests/` | Vitest coverage for hover, tracking, metrics, determinism |
+| `src/ui/` | Controls and URL serialization |
+| `tests/` | Vitest coverage |
 
 The stack is TypeScript, Vite, HTML5 Canvas 2D, and Vitest, with no runtime dependencies.
 

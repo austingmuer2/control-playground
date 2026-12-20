@@ -24,4 +24,9 @@ export const THEME = {
   plotLeft: "#4fd2c2",
   plotRight: "#ef6b73",
   ground: "#1a2740",
+  pid: "#4fd2c2",
+  lqr: "#7eb6ff",
+  mpc: "#e7a0ff",
+  pass: "#4fd2c2",
+  fail: "#ef6b73",
 } as const;

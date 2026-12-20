@@ -1,10 +1,11 @@
-import { CascadedPid, type ControlOutput } from "../control/cascade";
+import type { ControlOutput } from "../control/cascade";
 import { cloneGains, DEFAULT_GAINS, type CascadeGains } from "../control/gains";
 import { StepResponseTracker } from "../metrics/stepResponse";
 import { cloneState, DEFAULT_HOVER_X, DEFAULT_HOVER_Z, DEFAULT_PARAMS, PHYSICS_DT } from "./params";
 import { hoverState, rk4Step } from "./quadrotor";
 import type { QuadParams, QuadState, Vec2 } from "./types";
 import { WindModel } from "./wind";
+import { CascadedPid } from "../control/cascade";
 
 export interface SimSnapshot {
   time: number;
@@ -14,6 +15,10 @@ export interface SimSnapshot {
   wind: ReturnType<WindModel["snapshot"]>;
 }
 
+/**
+ * Single-vehicle convenience wrapper used by v1 tests and open-loop plant checks.
+ * Waypoint changes keep controller trim; only reset() clears integrators.
+ */
 export class Simulation {
   readonly params: QuadParams;
   readonly dt: number;
@@ -69,7 +74,7 @@ export class Simulation {
 
   setTarget(x: number, z: number): void {
     this.target = { x, z };
-    this.controller.reset();
+    this.controller.setReference(this.target);
     this.metrics.reset(this.time, this.state.x, this.state.z, x, z);
   }
 
@@ -87,6 +92,10 @@ export class Simulation {
     this.target = keepTarget ? previousTarget : { x: DEFAULT_HOVER_X, z: DEFAULT_HOVER_Z };
     this.lastControl = this.controller.update(this.state, this.target, this.dt);
     this.metrics.reset(0, this.state.x, this.state.z, this.target.x, this.target.z);
+  }
+
+  getController(): CascadedPid {
+    return this.controller;
   }
 
   /** Open-loop physics step used by hover / plant tests. */

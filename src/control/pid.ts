@@ -46,6 +46,14 @@ export class PidController {
     this.config.gains.kd = gains.kd;
   }
 
+  setLimits(outputMin: number, outputMax: number, integratorMin: number, integratorMax: number): void {
+    this.config.outputMin = outputMin;
+    this.config.outputMax = outputMax;
+    this.config.integratorMin = integratorMin;
+    this.config.integratorMax = integratorMax;
+    this.integrator = clamp(this.integrator, integratorMin, integratorMax);
+  }
+
   getGains(): PidGains {
     return { ...this.config.gains };
   }

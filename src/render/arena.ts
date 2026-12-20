@@ -1,4 +1,6 @@
-import type { SimSnapshot } from "../sim/simulation";
+import type { ControllerId } from "../control/types";
+import { CONTROLLER_COLORS } from "../control/types";
+import type { AgentTelemetry, ArenaSnapshot } from "../sim/lockstep";
 import { THEME } from "./theme";
 
 export interface ArenaView {
@@ -24,7 +26,7 @@ export class ArenaRenderer {
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
   private view: ArenaView = { ...DEFAULT_VIEW };
-  private trail: TrailPoint[] = [];
+  private trails = new Map<ControllerId, TrailPoint[]>();
   private readonly maxTrail = 720;
 
   constructor(canvas: HTMLCanvasElement) {
@@ -37,18 +39,21 @@ export class ArenaRenderer {
   }
 
   resetTrail(): void {
-    this.trail = [];
+    this.trails.clear();
   }
 
-  pushTrail(x: number, z: number): void {
-    const last = this.trail[this.trail.length - 1];
+  pushTrail(id: ControllerId, x: number, z: number): void {
+    const trail = this.trails.get(id) ?? [];
+    const last = trail[trail.length - 1];
     if (last && Math.hypot(x - last.x, z - last.z) < 0.012) {
+      this.trails.set(id, trail);
       return;
     }
-    this.trail.push({ x, z });
-    if (this.trail.length > this.maxTrail) {
-      this.trail.shift();
+    trail.push({ x, z });
+    if (trail.length > this.maxTrail) {
+      trail.shift();
     }
+    this.trails.set(id, trail);
   }
 
   canvasToWorld(clientX: number, clientY: number): { x: number; z: number } {
@@ -58,7 +63,7 @@ export class ArenaRenderer {
     return this.pixelToWorld(px, py);
   }
 
-  draw(snapshot: SimSnapshot): void {
+  draw(snapshot: ArenaSnapshot): void {
     this.resize();
     const { ctx, canvas } = this;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -67,10 +72,18 @@ export class ArenaRenderer {
 
     this.drawGrid();
     this.drawGround();
-    this.drawTrail();
     this.drawTarget(snapshot.target.x, snapshot.target.z);
-    this.drawWind(snapshot);
-    this.drawQuadrotor(snapshot);
+    const visible = snapshot.agents.filter((agent) => agent.visible);
+    for (const agent of visible) {
+      this.drawTrail(agent.id);
+    }
+    const primary = visible[0] ?? snapshot.agents[0];
+    if (primary) {
+      this.drawWind(snapshot, primary);
+    }
+    visible.forEach((agent, index) => {
+      this.drawQuadrotor(agent, index === visible.length - 1);
+    });
     this.drawHud(snapshot);
   }
 
@@ -143,15 +156,17 @@ export class ArenaRenderer {
     ctx.stroke();
   }
 
-  private drawTrail(): void {
-    if (this.trail.length < 2) {
+  private drawTrail(id: ControllerId): void {
+    const trail = this.trails.get(id) ?? [];
+    if (trail.length < 2) {
       return;
     }
     const { ctx } = this;
-    ctx.strokeStyle = THEME.trail;
+    ctx.strokeStyle = CONTROLLER_COLORS[id];
+    ctx.globalAlpha = 0.7;
     ctx.lineWidth = 2 * this.dpr();
     ctx.beginPath();
-    this.trail.forEach((point, index) => {
+    trail.forEach((point, index) => {
       const { px, py } = this.worldToPixel(point.x, point.z);
       if (index === 0) {
         ctx.moveTo(px, py);
@@ -160,6 +175,7 @@ export class ArenaRenderer {
       }
     });
     ctx.stroke();
+    ctx.globalAlpha = 1;
   }
 
   private drawTarget(x: number, z: number): void {
@@ -179,12 +195,12 @@ export class ArenaRenderer {
     ctx.stroke();
   }
 
-  private drawWind(snapshot: SimSnapshot): void {
-    if (!snapshot.wind.active || snapshot.wind.magnitude < 0.02) {
+  private drawWind(snapshot: ArenaSnapshot, agent: AgentTelemetry): void {
+    if (snapshot.wind.magnitude < 0.02) {
       return;
     }
     const { ctx } = this;
-    const origin = this.worldToPixel(snapshot.state.x, snapshot.state.z - 0.55);
+    const origin = this.worldToPixel(agent.state.x, agent.state.z - 0.55);
     const scale = 28 * this.dpr();
     const dx = snapshot.wind.fx * scale;
     const dy = -snapshot.wind.fz * scale;
@@ -195,50 +211,26 @@ export class ArenaRenderer {
     ctx.moveTo(origin.px, origin.py);
     ctx.lineTo(origin.px + dx, origin.py + dy);
     ctx.stroke();
-    const angle = Math.atan2(dy, dx);
-    ctx.beginPath();
-    ctx.moveTo(origin.px + dx, origin.py + dy);
-    ctx.lineTo(
-      origin.px + dx - 10 * this.dpr() * Math.cos(angle - 0.4),
-      origin.py + dy - 10 * this.dpr() * Math.sin(angle - 0.4),
-    );
-    ctx.lineTo(
-      origin.px + dx - 10 * this.dpr() * Math.cos(angle + 0.4),
-      origin.py + dy - 10 * this.dpr() * Math.sin(angle + 0.4),
-    );
-    ctx.closePath();
-    ctx.fill();
     ctx.font = `${11 * this.dpr()}px ui-sans-serif, system-ui, sans-serif`;
-    const gustLabel = `gust ${snapshot.wind.magnitude.toFixed(2)} N`;
-    const gustLabelW = ctx.measureText(gustLabel).width;
-    const labelX = Math.min(
-      this.canvas.width - gustLabelW - 8 * this.dpr(),
-      Math.max(8 * this.dpr(), origin.px + 8 * this.dpr()),
-    );
-    const labelY = Math.min(this.canvas.height - 10 * this.dpr(), origin.py + 16 * this.dpr());
-    ctx.fillText(gustLabel, labelX, labelY);
+    ctx.fillText(`wind ${snapshot.wind.magnitude.toFixed(2)} N`, origin.px + 8 * this.dpr(), origin.py + 16 * this.dpr());
   }
 
-  private drawQuadrotor(snapshot: SimSnapshot): void {
+  private drawQuadrotor(agent: AgentTelemetry, solid: boolean): void {
     const { ctx } = this;
-    const { x, z, theta } = snapshot.state;
+    const { x, z, theta } = agent.state;
     const arm = 0.28;
-    const leftWorld = {
-      x: x - arm * Math.cos(theta),
-      z: z - arm * Math.sin(theta),
-    };
-    const rightWorld = {
-      x: x + arm * Math.cos(theta),
-      z: z + arm * Math.sin(theta),
-    };
+    const leftWorld = { x: x - arm * Math.cos(theta), z: z - arm * Math.sin(theta) };
+    const rightWorld = { x: x + arm * Math.cos(theta), z: z + arm * Math.sin(theta) };
     const left = this.worldToPixel(leftWorld.x, leftWorld.z);
     const right = this.worldToPixel(rightWorld.x, rightWorld.z);
     const body = this.worldToPixel(x, z);
+    const color = CONTROLLER_COLORS[agent.id];
 
-    this.drawPlume(left.px, left.py, theta, snapshot.control.thrusts.left);
-    this.drawPlume(right.px, right.py, theta, snapshot.control.thrusts.right);
+    ctx.globalAlpha = solid ? 1 : 0.55;
+    this.drawPlume(left.px, left.py, theta, agent.control.thrusts.left);
+    this.drawPlume(right.px, right.py, theta, agent.control.thrusts.right);
 
-    ctx.strokeStyle = THEME.body;
+    ctx.strokeStyle = color;
     ctx.lineWidth = 4 * this.dpr();
     ctx.lineCap = "round";
     ctx.beginPath();
@@ -246,19 +238,24 @@ export class ArenaRenderer {
     ctx.lineTo(right.px, right.py);
     ctx.stroke();
 
-    ctx.fillStyle = THEME.accent;
+    ctx.fillStyle = color;
     ctx.beginPath();
     ctx.arc(body.px, body.py, 5 * this.dpr(), 0, Math.PI * 2);
     ctx.fill();
 
-    this.drawRotor(left.px, left.py, theta);
-    this.drawRotor(right.px, right.py, theta);
+    this.drawRotor(left.px, left.py, theta, color);
+    this.drawRotor(right.px, right.py, theta, color);
+    ctx.globalAlpha = 1;
+
+    ctx.fillStyle = color;
+    ctx.font = `${11 * this.dpr()}px ui-sans-serif, system-ui, sans-serif`;
+    ctx.fillText(agent.id.toUpperCase(), body.px + 8 * this.dpr(), body.py - 10 * this.dpr());
   }
 
-  private drawRotor(px: number, py: number, theta: number): void {
+  private drawRotor(px: number, py: number, theta: number, color: string): void {
     const { ctx } = this;
     const span = 12 * this.dpr();
-    ctx.strokeStyle = THEME.rotor;
+    ctx.strokeStyle = color;
     ctx.lineWidth = 2 * this.dpr();
     ctx.beginPath();
     ctx.moveTo(px - span * Math.cos(theta), py + span * Math.sin(theta));
@@ -273,34 +270,34 @@ export class ArenaRenderer {
     const width = (4 + mag * 1.4) * this.dpr();
     const dx = Math.sin(theta);
     const dy = Math.cos(theta);
-    const tipX = px + dx * length;
-    const tipY = py + dy * length;
     ctx.fillStyle = THEME.plume;
     ctx.beginPath();
     ctx.moveTo(px - dy * width, py + dx * width);
-    ctx.lineTo(tipX, tipY);
+    ctx.lineTo(px + dx * length, py + dy * length);
     ctx.lineTo(px + dy * width, py - dx * width);
     ctx.closePath();
     ctx.fill();
   }
 
-  private drawHud(snapshot: SimSnapshot): void {
+  private drawHud(snapshot: ArenaSnapshot): void {
     const { ctx } = this;
     const dpr = this.dpr();
-    const tiltDeg = (snapshot.state.theta * 180) / Math.PI;
-    const lines = [
-      `t = ${snapshot.time.toFixed(2)} s`,
-      `x = ${snapshot.state.x.toFixed(2)} m    z = ${snapshot.state.z.toFixed(2)} m`,
-      `θ = ${tiltDeg.toFixed(1)}°    T = ${snapshot.control.totalThrust.toFixed(2)} N`,
-    ];
-    const boxW = 228 * dpr;
-    const boxH = 62 * dpr;
+    const lines = [`t = ${snapshot.time.toFixed(2)} s`];
+    for (const agent of snapshot.agents) {
+      const flag = agent.crashed ? " CRASH" : agent.diverged ? " DIV" : "";
+      lines.push(
+        `${agent.id.toUpperCase()}  x=${agent.state.x.toFixed(2)} z=${agent.state.z.toFixed(2)} θ=${((agent.state.theta * 180) / Math.PI).toFixed(1)}°${flag}`,
+      );
+    }
+    const boxW = 280 * dpr;
+    const boxH = (18 + lines.length * 16) * dpr;
     const boxX = this.canvas.width - boxW - 10 * dpr;
     ctx.fillStyle = "rgba(7, 11, 20, 0.78)";
     ctx.fillRect(boxX, 10 * dpr, boxW, boxH);
-    ctx.fillStyle = THEME.text;
     ctx.font = `${12 * dpr}px ui-sans-serif, system-ui, sans-serif`;
     lines.forEach((line, i) => {
+      const agent = snapshot.agents[i - 1];
+      ctx.fillStyle = i === 0 || !agent ? THEME.text : CONTROLLER_COLORS[agent.id];
       ctx.fillText(line, boxX + 8 * dpr, 28 * dpr + i * 16 * dpr);
     });
   }
