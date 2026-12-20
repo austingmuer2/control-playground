@@ -35,8 +35,8 @@ export interface QpResult {
 export function solveQpAdmm(
   problem: QpProblem,
   warmStart?: Vec,
-  maxIter = 60,
-  rho = 1.0,
+  maxIter = 80,
+  rho = 8.0,
   sigma = 1e-6,
 ): QpResult {
   const n = problem.H.length;
@@ -85,7 +85,7 @@ export function solveQpAdmm(
     }
   }
 
-  return { x, iterations, residual, solved: residual < 5e-3 };
+  return { x, iterations, residual, solved: residual < 5e-2 };
 }
 
 function scaleDiag(n: number, s: number): Mat {

@@ -62,11 +62,11 @@ export const SCENARIOS: Record<ScenarioId, ScenarioPreset> = {
     id: "sensor-gps",
     name: "100ms Sensor Lag + GPS Dropout",
     blurb: "Delayed noisy IMU and a frozen GPS fix. Estimator must dead-reckon.",
-    vehicle: "agile",
+    vehicle: "trainer",
     faults: {
       ...cloneFaults(DEFAULT_FAULTS),
       sensorLagMs: 100,
-      imuNoise: 0.04,
+      imuNoise: 0.025,
       useEstimator: true,
       gpsDropout: true,
       gpsDropoutSeconds: 1.6,

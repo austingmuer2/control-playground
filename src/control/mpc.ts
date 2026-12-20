@@ -198,10 +198,13 @@ export class MpcController implements Controller {
     }
 
     const warm = this.warm.length === nU ? this.warm : zerosVec(nU);
-    const result = solveQpAdmm({ H: this.H, g, A, l, u }, warm, 50, 1.2);
+    const result = solveQpAdmm({ H: this.H, g, A, l, u }, warm, 80, 8);
+    const finite = result.x.every((v) => Number.isFinite(v));
     let plan = result.x;
-    if (!result.solved && this.warm.length === nU) {
+    if (!finite && this.warm.length === nU) {
       plan = shiftPlan(this.warm);
+    } else if (!finite) {
+      plan = zerosVec(nU);
     }
     this.warm = cloneVec(plan);
     this.lastU = [plan[0] ?? 0, plan[1] ?? 0];
@@ -217,7 +220,9 @@ export class MpcController implements Controller {
     this.Ad = model.Ad;
     this.Bd = model.Bd;
     const base = brysonWeights(this.params);
-    this.Q = base.Q.map((row) => row.map((v) => v * this.weights.qScale));
+    this.Q = base.Q.map((row, i) =>
+      row.map((v) => v * this.weights.qScale * (i === 0 || i === 1 ? 2.4 : i === 2 ? 1.8 : 1)),
+    );
     this.R = base.R.map((row) => row.map((v) => v * this.weights.rScale));
     this.R[0]![0]! += 1e-6;
     this.R[1]![1]! += 1e-6;

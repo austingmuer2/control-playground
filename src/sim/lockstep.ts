@@ -326,7 +326,14 @@ export class LockstepArena {
       agent.metrics.observe(this.time, agent.state.x, agent.state.z, agent.state.theta);
       return;
     }
-    agent.estimate = agent.sensors.observe(this.time, agent.state, this.faults, this.dt);
+    agent.estimate = agent.sensors.observe(
+      this.time,
+      agent.state,
+      this.faults,
+      this.dt,
+      this.params,
+      agent.lastControl.thrusts,
+    );
     agent.lastControl = agent.controller.update(agent.estimate, this.target, this.dt);
     const actual = agent.actuators.step(agent.lastControl.thrusts, this.params, this.faults, this.dt);
     agent.state = rk4Step(agent.state, actual, this.params, this.dt, wind);

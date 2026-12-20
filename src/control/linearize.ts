@@ -62,12 +62,12 @@ export function augmentLqi(Ad: Mat, Bd: Mat, dt: number): { Ad: Mat; Bd: Mat } {
 
 export function brysonWeights(params: QuadParams): { Q: Mat; R: Mat; Qi: number[] } {
   const Q = diag([
-    1 / 0.28 ** 2, // x
-    1 / 0.22 ** 2, // z
-    1 / ((10 * Math.PI) / 180) ** 2, // θ
-    1 / 1.1 ** 2, // vx
-    1 / 0.9 ** 2, // vz
-    1 / 1.8 ** 2, // ω
+    1 / 0.45 ** 2, // x
+    1 / 0.35 ** 2, // z
+    1 / ((12 * Math.PI) / 180) ** 2, // θ
+    1 / 1.4 ** 2, // vx
+    1 / 1.1 ** 2, // vz
+    1 / 2.2 ** 2, // ω
   ]);
   const hover = params.mass * params.gravity;
   const R = diag([1 / Math.max(1.5, 0.45 * hover) ** 2, 1 / Math.max(0.08, 0.35 * params.armLength * params.maxThrustPerRotor) ** 2]);
