@@ -17,5 +17,5 @@ export function runDesignCheck(input: AdvisorInput): StressSuiteReport {
 }
 
 export { autoScalePid } from "./pidScale";
-export { liveDiagnosis } from "./diagnosis";
+export { flightStatusFromSnapshot, formatFlightStatus } from "./flightStatus";
 export type { AdvisorInput, AdvisorPatch, DesignClass, StressSuiteReport, SuggestedFix } from "./types";

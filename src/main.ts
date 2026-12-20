@@ -1,5 +1,6 @@
 import "./style.css";
-import { autoScalePid, liveDiagnosis, runDesignCheck } from "./advisor";
+import { autoScalePid, runDesignCheck } from "./advisor";
+import { flightStatusFromSnapshot } from "./advisor/flightStatus";
 import type { SuggestedFix } from "./advisor/types";
 import { computeChokepoints } from "./analysis/chokepoints";
 import { cloneGains, DEFAULT_GAINS } from "./control/gains";
@@ -398,7 +399,7 @@ function frame(now: number): void {
     );
   }
   panel.renderComparison(snap.agents);
-  panel.setDiagnosis(liveDiagnosis(snap));
+  panel.setDiagnosis(flightStatusFromSnapshot(snap));
   requestAnimationFrame(frame);
 }
 

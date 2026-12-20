@@ -104,6 +104,8 @@ h1 { margin: 0; font-size: 22px; font-weight: 650; }
   min-height: 52px;
   overflow: visible;
 }
+.diagnosis-strip.crash { border-color: var(--danger); color: #ffd5d8; }
+.diagnosis-strip.ok { border-color: var(--accent); }
 
 .canvas-card, .panel {
   background: color-mix(in srgb, var(--panel) 92%, black);
