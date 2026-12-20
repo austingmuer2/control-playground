@@ -220,6 +220,33 @@ export class LockstepArena {
     this.rebuildAgents();
   }
 
+  /** Reset flight state and controller memory without rebuilding LQR/MPC designs. */
+  restartFlight(): void {
+    this.time = 0;
+    this.wind.clear();
+    this.target = { x: DEFAULT_HOVER_X, z: DEFAULT_HOVER_Z };
+    const hover = hoverThrustPerRotor(this.params);
+    for (const agent of this.agents) {
+      agent.state = hoverState(DEFAULT_HOVER_X, DEFAULT_HOVER_Z);
+      agent.estimate = cloneState(agent.state);
+      agent.controller.reset(agent.state, this.target);
+      agent.sensors.reset(agent.state);
+      agent.actuators.reset(hover);
+      agent.metrics.reset(0, agent.state.x, agent.state.z, this.target.x, this.target.z);
+      agent.lastControl = {
+        thrusts: { left: hover, right: hover },
+        totalThrust: 2 * hover,
+        thetaDes: 0,
+        thrustDes: 2 * hover,
+        torque: 0,
+      };
+      agent.satCount = 0;
+      agent.stepCount = 0;
+      agent.crashed = false;
+      agent.diverged = false;
+    }
+  }
+
   /** Keep current target/faults/wind configuration but restore hover and clear controllers. */
   resetState(keepTarget = false): void {
     const previous = { ...this.target };

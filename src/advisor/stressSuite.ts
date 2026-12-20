@@ -58,21 +58,13 @@ function gradeTest(controllers: ControllerTestMetrics[]): CheckGrade {
   return "warn";
 }
 
-function runOne(input: AdvisorInput, spec: TestSpec): StressTestResult {
+function runOne(arena: LockstepArena, input: AdvisorInput, spec: TestSpec): StressTestResult {
   const faults = {
     ...cloneFaults(DEFAULT_FAULTS),
     motorLag: input.params.motorTau > 1e-4,
     ...spec.faults,
   };
-  const arena = new LockstepArena({
-    params: input.params,
-    controllers: ["pid", "lqr", "mpc"],
-    seed: 21,
-    dt: 1 / 80,
-    gains: input.gains,
-    lqr: input.lqr,
-    mpc: input.mpc,
-  });
+  arena.restartFlight();
   arena.setFaults(faults);
   arena.setTarget(TARGET.x, TARGET.z);
 
@@ -126,7 +118,16 @@ function runOne(input: AdvisorInput, spec: TestSpec): StressTestResult {
 
 export function runStressSuite(input: AdvisorInput): { tests: StressTestResult[]; elapsedMs: number; hoverTwr: number } {
   const t0 = nowMs();
-  const tests = TESTS.map((spec) => runOne(input, spec));
+  const arena = new LockstepArena({
+    params: input.params,
+    controllers: ["pid", "lqr", "mpc"],
+    seed: 21,
+    dt: 1 / 50,
+    gains: input.gains,
+    lqr: input.lqr,
+    mpc: input.mpc,
+  });
+  const tests = TESTS.map((spec) => runOne(arena, input, spec));
   return {
     tests,
     elapsedMs: nowMs() - t0,
