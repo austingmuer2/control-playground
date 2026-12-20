@@ -1,5 +1,7 @@
 # Control Playground
 
+**Live Demo:** [https://austingmuer2.github.io/control-playground/](https://austingmuer2.github.io/control-playground/)
+
 AI-first aircraft design-validation tool. Give an agent this repo and a 3D CAD file (`.step`, `.stp`, `.stl`, `.obj`, or `.glb`) to extract mass/CG/inertia, detect physical chokepoints, run deterministic VTOL pre-flight geometry checks, headless stress tests and failure-envelope sweeps, get quantified design fixes, diff CAD revisions, and open a visual replay link.
 
 v4 keeps the v3 CAD analyzer, CLI, MCP server, and replay viewer, and adds empty vs loaded static pitch margin, 3D prop clearance, wing-in-hover gust loads, and a `compare` command.
@@ -41,6 +43,8 @@ npm run lint
 npm test
 npm run build
 ```
+
+GitHub Pages serves the browser app at `/control-playground/`. Local `npm run dev` and `npm run preview` stay at `/`. The Pages workflow sets `GITHUB_PAGES=true` so the production build emits `/control-playground/` asset URLs.
 
 ## OpenAI Codex
 

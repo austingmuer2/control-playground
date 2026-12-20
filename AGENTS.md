@@ -25,6 +25,7 @@ Out of scope: private flight code, auto-merging, and unapproved public deploys.
 - `SKILL.md` / `llms.txt` — agent handoff kit
 - `index.html` — browser entry
 - `.github/workflows/ci.yml` — typecheck, lint, test, web build, CLI/MCP build
+- `.github/workflows/pages.yml` — GitHub Pages deploy of the Vite browser app
 
 ## Commands
 
