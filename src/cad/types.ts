@@ -128,6 +128,7 @@ export interface CadAnalysis {
   propulsion: {
     maxThrustPerMotorN: number;
     propDiameterM: number;
+    propDiameterSource: "spec" | "cad" | "default";
     escTauS: number;
     pusherMaxThrustN: number;
     wingCLMax: number;

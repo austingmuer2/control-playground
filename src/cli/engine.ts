@@ -134,6 +134,7 @@ function syntheticCad(): CadAnalysis {
     propulsion: {
       maxThrustPerMotorN: DEFAULT_PARAMS.maxThrustPerRotor,
       propDiameterM: 0.254,
+      propDiameterSource: "default",
       escTauS: DEFAULT_PARAMS.motorTau,
       pusherMaxThrustN: 12,
       wingCLMax: 1.2,

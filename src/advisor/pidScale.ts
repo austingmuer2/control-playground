@@ -27,6 +27,12 @@ export function autoScalePid(params: QuadParams): CascadeGains {
   gains.x.ki = DEFAULT_GAINS.x.ki * authority;
   gains.x.kd = DEFAULT_GAINS.x.kd * authority;
 
+  // Extra derivative restores phase margin when ESC/rotor lag is well above the trainer.
+  const lagBoost = 1 + Math.max(0, params.motorTau - 0.04) * 13;
+  gains.x.kd *= lagBoost;
+  gains.z.kd *= lagBoost;
+  gains.theta.kd *= lagBoost;
+
   return gains;
 }
 

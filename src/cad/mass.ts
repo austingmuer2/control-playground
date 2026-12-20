@@ -17,6 +17,7 @@ export interface AssignedMasses {
   propulsion: {
     maxThrustPerMotorN: number;
     propDiameterM: number;
+    propDiameterSource: "spec" | "cad" | "default";
     escTauS: number;
     pusherMaxThrustN: number;
     wingCLMax: number;
@@ -135,10 +136,46 @@ function finish(
     unmatchedPartMassKeys,
     propulsion: {
       maxThrustPerMotorN: spec?.maxThrustPerMotorN ?? DEFAULT_THRUST_N,
-      propDiameterM: spec?.propDiameterM ?? DEFAULT_PROP_M,
+      ...resolvePropDiameter(parts, spec),
       escTauS: spec?.escTauS ?? DEFAULT_ESC_TAU,
       pusherMaxThrustN: spec?.pusherMaxThrustN ?? DEFAULT_PUSHER_N,
       wingCLMax: spec?.wingCLMax ?? DEFAULT_CLMAX,
     },
   };
+}
+
+export function inferLiftPropDiameterM(parts: CadPart[]): number | null {
+  const liftProps = parts.filter((part) => isLiftProp(part));
+  const source = liftProps.length > 0 ? liftProps : parts.filter((part) => isLiftRotor(part));
+  if (source.length === 0) return null;
+  const spans = source
+    .map((part) => Math.max(part.boundingBox.max.x - part.boundingBox.min.x, part.boundingBox.max.y - part.boundingBox.min.y))
+    .filter((span) => span > 0.05);
+  if (spans.length === 0) return null;
+  spans.sort((a, b) => a - b);
+  return spans[Math.floor(spans.length / 2)]!;
+}
+
+function resolvePropDiameter(
+  parts: CadPart[],
+  spec: MassOverrideSpec | undefined,
+): { propDiameterM: number; propDiameterSource: "spec" | "cad" | "default" } {
+  if (spec?.propDiameterM !== undefined) {
+    return { propDiameterM: spec.propDiameterM, propDiameterSource: "spec" };
+  }
+  const inferred = inferLiftPropDiameterM(parts);
+  if (inferred !== null) return { propDiameterM: inferred, propDiameterSource: "cad" };
+  return { propDiameterM: DEFAULT_PROP_M, propDiameterSource: "default" };
+}
+
+function isLiftProp(part: CadPart): boolean {
+  const name = part.name.toLowerCase();
+  if (name.includes("pusher")) return false;
+  return part.role === "prop" || /^prop/.test(name);
+}
+
+function isLiftRotor(part: CadPart): boolean {
+  const name = part.name.toLowerCase();
+  if (name.includes("pusher")) return false;
+  return part.role === "motor" || /rotor/.test(name);
 }

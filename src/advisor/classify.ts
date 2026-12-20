@@ -14,5 +14,9 @@ export function classifyDesign(hoverTwr: number, tests: StressTestResult[]): Des
   if (hoverTwr >= 1.6) {
     return "Tuning Limit";
   }
+  const anyControllerPassed = tests.some((test) => test.controllers.some((row) => row.grade === "pass" && !row.crashed && !row.diverged));
+  if (anyControllerPassed) {
+    return "Tuning Limit";
+  }
   return "Hardware Choke Point";
 }

@@ -48,6 +48,8 @@ export interface AdvisorInput {
   lqr: LqrWeights;
   mpc: MpcWeights;
   faults: FaultConfig;
+  propDiameterM?: number;
+  massFloorKg?: number;
 }
 
 export interface StressSuiteReport {

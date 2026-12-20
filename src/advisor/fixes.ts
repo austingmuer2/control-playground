@@ -1,5 +1,6 @@
 import { hoverTwr } from "../analysis/chokepoints";
 import { autoScalePid, gainsDiffer } from "./pidScale";
+import { realisticEscTauS } from "./scaleControllers";
 import type { AdvisorInput, DesignClass, StressTestResult, SuggestedFix } from "./types";
 
 export const TARGET_TWR = 2.0;
@@ -33,7 +34,6 @@ export function suggestFixes(
             maxThrustPerRotor: next,
             maxTilt: nextTilt,
             armLength: nextArm,
-            motorTau: Math.min(input.params.motorTau, 0.035),
           },
           autoScalePid: true,
         },
@@ -42,13 +42,16 @@ export function suggestFixes(
     const massForTarget = (2 * input.params.maxThrustPerRotor) / (TARGET_TWR * input.params.gravity);
     if (massForTarget < input.params.mass - 0.02) {
       const nextMass = Math.max(0.15, Math.round(massForTarget * 100) / 100);
-      fixes.push({
-        id: "reduce-mass",
-        title: "Reduce Mass",
-        change: `Reduce Mass: ${input.params.mass.toFixed(2)} kg → ${nextMass.toFixed(2)} kg`,
-        why: "Cutting mass raises Hover TWR to the 2.0× stress-suite target without changing the motors.",
-        apply: { params: { mass: nextMass } },
-      });
+      const floor = input.massFloorKg ?? input.params.mass * 0.5;
+      if (nextMass + 1e-9 >= floor) {
+        fixes.push({
+          id: "reduce-mass",
+          title: "Reduce Mass",
+          change: `Reduce Mass: ${input.params.mass.toFixed(2)} kg → ${nextMass.toFixed(2)} kg`,
+          why: "Cutting mass raises Hover TWR to the 2.0× stress-suite target without changing the motors.",
+          apply: { params: { mass: nextMass } },
+        });
+      }
     }
   }
 
@@ -69,13 +72,14 @@ export function suggestFixes(
     }
   }
 
-  if (input.params.motorTau > 0.04) {
+  const escTarget = realisticEscTauS(input.propDiameterM ?? 0.254);
+  if (input.params.motorTau > escTarget + 0.005) {
     fixes.push({
       id: "reduce-lag",
       title: "Reduce ESC Lag τ_m",
-      change: `Reduce ESC Lag τ_m: ${(input.params.motorTau * 1000).toFixed(0)} ms → 35 ms`,
-      why: "Shorter motor lag restores attitude-loop phase margin, which the sag and motor-loss tests exercise.",
-      apply: { params: { motorTau: 0.035 } },
+      change: `Reduce ESC Lag τ_m: ${(input.params.motorTau * 1000).toFixed(0)} ms → ${(escTarget * 1000).toFixed(0)} ms`,
+      why: "Shorter motor lag restores attitude-loop phase margin, but the target stays realistic for the installed prop diameter.",
+      apply: { params: { motorTau: escTarget } },
     });
   }
 

@@ -44,6 +44,8 @@ export function advisorFromCad(cad: CadAnalysis): AdvisorInput {
     lqr: scaled.lqr,
     mpc: scaled.mpc,
     faults: { ...DEFAULT_FAULTS },
+    propDiameterM: cad.propulsion.propDiameterM,
+    massFloorKg: knownMassFloorKg(cad),
   };
 }
 
@@ -56,4 +58,12 @@ export function advisorFromParams(params: QuadParams): AdvisorInput {
     mpc: scaled.mpc,
     faults: { ...DEFAULT_FAULTS },
   };
+}
+
+function knownMassFloorKg(cad: CadAnalysis): number | undefined {
+  const known = cad.parts
+    .filter((part) => part.role === "battery" || part.role === "payload")
+    .reduce((sum, part) => sum + part.massKg, 0);
+  if (known <= 0) return undefined;
+  return Math.max(known * 1.35, cad.assembly.massKg * 0.5);
 }

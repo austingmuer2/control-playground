@@ -129,6 +129,7 @@ function trialHolds(
 ): boolean {
   const params = { ...base };
   const faults = cloneFaults(DEFAULT_FAULTS);
+  faults.motorLag = base.motorTau > 1e-4;
   let gust = 0;
   if (axis === "payloadKg") params.mass = base.mass + value;
   if (axis === "batterySag") faults.batterySag = value;

@@ -1,5 +1,6 @@
 import { runDesignCheck } from "../advisor";
 import { TARGET_TWR } from "../advisor/fixes";
+import { realisticEscTauS } from "../advisor/scaleControllers";
 import type { SuggestedFix } from "../advisor/types";
 import type { CadAnalysis } from "../cad/types";
 import { hoverTwr } from "./chokepoints";
@@ -253,11 +254,12 @@ function quantifySuggestions(
       why: "Quadplane transition needs pusher T/W of at least 0.30 so cruise can clear stall and drag.",
     });
   }
-  if (plant.motorTau > 0.045) {
+  const escTarget = realisticEscTauS(cad.propulsion.propDiameterM);
+  if (plant.motorTau > escTarget + 0.005) {
     out.push({
       id: "reduce-lag",
-      change: `Reduce ESC Lag τ_m: ${(plant.motorTau * 1000).toFixed(0)} ms → 35 ms`,
-      why: "Shorter motor lag restores attitude-loop phase margin in the 240 Hz plant.",
+      change: `Reduce ESC Lag τ_m: ${(plant.motorTau * 1000).toFixed(0)} ms → ${(escTarget * 1000).toFixed(0)} ms`,
+      why: "Shorter motor lag restores attitude-loop phase margin, using a prop-diameter-realistic spool target.",
     });
   }
   for (const fix of fixes) {

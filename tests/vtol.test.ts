@@ -134,6 +134,7 @@ function quadplaneCad(massKg: number, pusherMaxThrustN: number): CadAnalysis {
     propulsion: {
       maxThrustPerMotorN: 220,
       propDiameterM: 0.5,
+      propDiameterSource: "spec",
       escTauS: 0.035,
       pusherMaxThrustN,
       wingCLMax: 1.2,
