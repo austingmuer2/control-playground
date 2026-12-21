@@ -1,4 +1,5 @@
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { analyzeCadFile } from "../cad/analyze";
 import type { CadAnalysis, CadAnalyzeResult, MassOverrideSpec } from "../cad/types";
 import { advisorFromCad, advisorFromParams, cadToPlant } from "../analysis/airframe";
@@ -6,6 +7,7 @@ import { compareMarkdown, compareRevisions } from "../analysis/compare";
 import { sweepFailureEnvelope } from "../analysis/envelope";
 import { buildVerdict, type DesignVerdict } from "../analysis/verdict";
 import { runDesignCheck } from "../advisor";
+import { exportHandoff, isExportFormat, type ExportFormat, type ExportResult } from "../export";
 import { DEFAULT_PARAMS } from "../sim/params";
 import { serializeConfig, defaultConfig } from "../ui/urlConfig";
 
@@ -19,6 +21,10 @@ export interface EngineFlags {
   frame?: "z-up" | "y-up";
   baseUrl?: string;
   envelope?: boolean;
+  designPath?: string;
+  analysisPath?: string;
+  format?: ExportFormat;
+  outDir?: string;
 }
 
 export async function loadSpec(path: string | undefined): Promise<MassOverrideSpec | undefined> {
@@ -77,6 +83,50 @@ export async function runReplayUrl(flags: EngineFlags) {
   const { cad, verdict } = await runSuggest({ ...flags, envelope: false });
   const url = buildReplayUrl(verdict, flags.baseUrl ?? "http://localhost:5173/");
   return { cad, verdict, url };
+}
+
+export async function runExport(flags: EngineFlags): Promise<ExportResult> {
+  if (!flags.format || !isExportFormat(flags.format)) {
+    throw new Error("export requires --format ardupilot-params|gazebo-sdf|all");
+  }
+  const design = flags.designPath ? ((await loadJson(flags.designPath)) as Record<string, unknown>) : undefined;
+  const analysis = flags.analysisPath
+    ? ((await loadJson(flags.analysisPath)) as Record<string, unknown>)
+    : flags.cadPath
+      ? await requireCad(flags.cadPath, flags)
+      : undefined;
+  if (!design && !analysis) {
+    throw new Error("export requires --cad, --analysis, or --design");
+  }
+  const result = exportHandoff({
+    format: flags.format,
+    design,
+    analysis,
+  });
+  if (flags.outDir && result.ok) {
+    result.files = await writeExportFiles(flags.outDir, result);
+  }
+  return result;
+}
+
+async function loadJson(path: string): Promise<unknown> {
+  return JSON.parse(await readFile(path, "utf8")) as unknown;
+}
+
+async function writeExportFiles(outDir: string, result: ExportResult): Promise<Record<string, string>> {
+  await mkdir(outDir, { recursive: true });
+  const files: Record<string, string> = {};
+  if (result.ardupilot) {
+    files.param = join(outDir, "ardupilot.param");
+    files.metadata = join(outDir, "ardupilot.json");
+    await writeFile(files.param, result.ardupilot.param, "utf8");
+    await writeFile(files.metadata, `${JSON.stringify(result.ardupilot.metadata, null, 2)}\n`, "utf8");
+  }
+  if (result.gazebo) {
+    files.sdf = join(outDir, "gazebo.sdf");
+    await writeFile(files.sdf, result.gazebo.sdf, "utf8");
+  }
+  return files;
 }
 
 export function buildReplayUrl(verdict: DesignVerdict, baseUrl: string): string {

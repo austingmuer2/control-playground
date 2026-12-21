@@ -1,4 +1,5 @@
-import { analyzeCadPath, runCompare, runEnvelope, runReplayUrl, runStress, runSuggest } from "../cli/engine";
+import { analyzeCadPath, runCompare, runEnvelope, runExport, runReplayUrl, runStress, runSuggest } from "../cli/engine";
+import { exportHandoff, isExportFormat } from "../export";
 
 export interface McpTool {
   name: string;
@@ -81,6 +82,23 @@ export const MCP_TOOLS: McpTool[] = [
       },
     },
   },
+  {
+    name: "export_handoff",
+    description:
+      "Export a validated design or CAD analysis as a pre-SITL ArduPilot .param stub and/or Gazebo SDF inertial snippet. Refuses missing or non-physical mass, CG, inertia, or rotor layout.",
+    inputSchema: {
+      type: "object",
+      required: ["format"],
+      properties: {
+        format: { type: "string", enum: ["ardupilot-params", "gazebo-sdf", "all"] },
+        cad: { type: "string", description: "CAD path to analyze before export" },
+        specPath: { type: "string" },
+        design: { type: "object", description: "Design config with mass, CG, inertia, and rotors" },
+        analysis: { type: "object", description: "Previous analyze-cad / analyze_airframe JSON result" },
+        outDir: { type: "string", description: "Optional directory for ardupilot.param, ardupilot.json, and gazebo.sdf" },
+      },
+    },
+  },
 ];
 
 export async function callMcpTool(name: string, args: Record<string, unknown>): Promise<unknown> {
@@ -115,5 +133,27 @@ export async function callMcpTool(name: string, args: Record<string, unknown>): 
       baseUrl: typeof args.baseUrl === "string" ? args.baseUrl : undefined,
     });
   }
+  if (name === "export_handoff") {
+    if (!isExportFormat(args.format)) {
+      throw new Error("export_handoff requires format ardupilot-params, gazebo-sdf, or all");
+    }
+    if (args.design || args.analysis) {
+      return exportHandoff({
+        format: args.format,
+        design: isRecord(args.design) ? args.design : undefined,
+        analysis: isRecord(args.analysis) ? args.analysis : undefined,
+      });
+    }
+    return runExport({
+      format: args.format,
+      cadPath: cad,
+      specPath,
+      outDir: typeof args.outDir === "string" ? args.outDir : undefined,
+    });
+  }
   throw new Error(`Unknown tool ${name}`);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }

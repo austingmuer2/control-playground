@@ -1,6 +1,6 @@
 import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { analyzeCadPath, runCompare, runEnvelope, runReplayUrl, runStress, runSuggest, toMarkdown, type EngineFlags } from "./engine";
+import { analyzeCadPath, runCompare, runEnvelope, runExport, runReplayUrl, runStress, runSuggest, toMarkdown, type EngineFlags } from "./engine";
 import { compareMarkdown } from "../analysis/compare";
 
 const HELP = `control-playground — AI-first aircraft design validation
@@ -12,6 +12,7 @@ Usage:
   control-playground suggest-changes [--cad file | --spec spec.json] [--markdown]
   control-playground replay-url [--cad file | --spec spec.json] [--base-url URL]
   control-playground compare <cadA> <cadB> [--spec-a specA.json] [--spec-b specB.json] [--units mm|m] [--markdown]
+  control-playground export --format ardupilot-params|gazebo-sdf|all [--cad file | --analysis cad.json | --design design.json] [--spec spec.json] [--out dir]
 `;
 
 export async function main(argv = process.argv.slice(2)): Promise<number> {
@@ -48,6 +49,11 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       const result = await runReplayUrl(flags);
       writeResult(result, flags.markdown, "Replay URL");
       return 0;
+    }
+    if (command === "export") {
+      const result = await runExport(flags);
+      writeResult(result, flags.markdown, "SITL handoff export");
+      return result.ok ? 0 : 2;
     }
     if (command === "compare") {
       const cadA = positional[0];
@@ -101,6 +107,10 @@ export function parseArgs(argv: string[]): { command: string | undefined; flags:
     else if (token === "--units") flags.units = argv[++i] as EngineFlags["units"];
     else if (token === "--frame") flags.frame = argv[++i] as EngineFlags["frame"];
     else if (token === "--base-url") flags.baseUrl = argv[++i];
+    else if (token === "--design") flags.designPath = argv[++i];
+    else if (token === "--analysis") flags.analysisPath = argv[++i];
+    else if (token === "--format") flags.format = argv[++i] as EngineFlags["format"];
+    else if (token === "--out") flags.outDir = argv[++i];
     else if (!token.startsWith("-")) positional.push(token);
     else throw new Error(`Unknown flag ${token}`);
   }
