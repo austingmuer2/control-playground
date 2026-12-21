@@ -17,6 +17,8 @@ export interface PlaygroundConfig {
   layout?: string;
   summary?: string;
   twr?: number;
+  cg?: string;
+  worst?: string;
   solo: ControllerId;
   enabled: Record<ControllerId, boolean>;
   vehicle: VehiclePresetId | "custom";
@@ -100,6 +102,8 @@ export function serializeConfig(config: PlaygroundConfig): string {
   if (config.layout) p.set("layout", config.layout);
   if (config.summary) p.set("summary", config.summary);
   if (config.twr !== undefined) p.set("twr", config.twr.toFixed(3));
+  if (config.cg) p.set("cg", config.cg);
+  if (config.worst) p.set("worst", config.worst);
   return p.toString();
 }
 
@@ -120,6 +124,10 @@ export function parseConfig(search: string): PlaygroundConfig {
   if (summary) cfg.summary = summary;
   const twr = p.get("twr");
   if (twr) cfg.twr = Number(twr);
+  const cg = p.get("cg");
+  if (cg) cfg.cg = cg;
+  const worst = p.get("worst");
+  if (worst) cfg.worst = worst;
   const solo = p.get("solo");
   if (solo === "pid" || solo === "lqr" || solo === "mpc") cfg.solo = solo;
   cfg.enabled.pid = flag(p.get("pid"), cfg.enabled.pid);

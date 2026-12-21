@@ -6,6 +6,52 @@ AI-first aircraft design-validation tool. Give an agent this repo and a 3D CAD f
 
 v4 keeps the v3 CAD analyzer, CLI, MCP server, and replay viewer, and adds empty vs loaded static pitch margin, 3D prop clearance, wing-in-hover gust loads, and a `compare` command.
 
+## Use with an AI Agent (MCP / CLI)
+
+Point Claude Code, Cursor, Grok Bot, Codex, or any MCP/CLI agent at this repo and a CAD file. Agents can also read [`/llms.txt`](https://austingmuer2.github.io/control-playground/llms.txt) on the live site.
+
+```bash
+npm ci
+npm run build:cli
+```
+
+CLI workflow (`analyze -> sweep -> compare -> export`):
+
+```bash
+npx control-playground analyze-cad path/to/airframe.step --spec spec.json
+npx control-playground stress-suite --cad path/to/airframe.step --spec spec.json
+npx control-playground failure-envelope --cad path/to/airframe.step --spec spec.json
+npx control-playground compare rev-a.step rev-b.step --spec-a specA.json --spec-b specB.json
+npx control-playground replay-url --cad path/to/airframe.step --spec spec.json --base-url http://localhost:5173/
+```
+
+MCP stdio server:
+
+```bash
+node dist/mcp-server.js
+```
+
+Claude Code:
+
+```bash
+claude mcp add control-playground -- node dist/mcp-server.js
+```
+
+Cursor / generic MCP config:
+
+```json
+{
+  "mcpServers": {
+    "control-playground": {
+      "command": "node",
+      "args": ["dist/mcp-server.js"]
+    }
+  }
+}
+```
+
+MCP tools: `analyze_airframe` → `run_stress_suite` → `find_failure_envelope` → `suggest_design_changes` → `compare_revisions` (when two revisions exist) → `get_replay_url`. The `export` CLI/MCP handoff is the SITL step after a validated verdict.
+
 ## Features
 
 - STEP import through OpenCASCADE WASM (`occt-import-js`) plus pure-TS STL, OBJ, and GLB parsers
@@ -17,7 +63,7 @@ v4 keeps the v3 CAD analyzer, CLI, MCP server, and replay viewer, and adds empty
 - 3D control allocation, motor-out survivability, VTOL wing loading, and 240 Hz failure-envelope sweeps
 - `compare` CLI and `compare_revisions` MCP tool for deterministic CAD revision diffs
 - Headless CLI and MCP tools for Codex, Claude Code, Cursor, or any MCP/CLI agent
-- `?mode=replay` viewer with a Verdict Banner; full v2.1 sandbox stays in the Manual Sandbox drawer
+- `?mode=replay` viewer with a 5-second Design Digest banner; full v2.1 sandbox stays in the Manual Sandbox drawer
 
 ## Local development
 

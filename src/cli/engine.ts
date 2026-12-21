@@ -7,6 +7,7 @@ import { sweepFailureEnvelope } from "../analysis/envelope";
 import { buildVerdict, type DesignVerdict } from "../analysis/verdict";
 import { runDesignCheck } from "../advisor";
 import { DEFAULT_PARAMS } from "../sim/params";
+import { digestFromVerdict } from "../ui/digest";
 import { serializeConfig, defaultConfig } from "../ui/urlConfig";
 
 export interface EngineFlags {
@@ -91,6 +92,9 @@ export function buildReplayUrl(verdict: DesignVerdict, baseUrl: string): string 
   extra.set("layout", verdict.layout);
   extra.set("twr", verdict.hoverTwr.toFixed(3));
   extra.set("summary", verdict.summary);
+  const digest = digestFromVerdict(verdict);
+  extra.set("cg", digest.cgStatus);
+  extra.set("worst", digest.worstCase);
   const root = baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`;
   return `${root}?${query}&${extra.toString()}`;
 }

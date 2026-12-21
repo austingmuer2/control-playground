@@ -9,7 +9,8 @@ export interface McpTool {
 export const MCP_TOOLS: McpTool[] = [
   {
     name: "analyze_airframe",
-    description: "Parse a .step/.stp/.stl/.obj/.glb airframe, extract mass/CG/inertia, detect layout, and optionally apply a mass/propulsion spec.",
+    description:
+      "Call first when you receive a .step/.stp/.stl/.obj/.glb CAD path and need pre-SITL geometry checks. Returns mass, CG, inertia, layout, rotors, static pitch margin, prop clearance, units, and warnings.",
     inputSchema: {
       type: "object",
       required: ["path"],
@@ -22,7 +23,8 @@ export const MCP_TOOLS: McpTool[] = [
   },
   {
     name: "run_stress_suite",
-    description: "Run the headless 4-test Design Check (nominal, gust, battery sag, motor loss) on PID/LQR/MPC.",
+    description:
+      "Call after analyze_airframe when you need control-robustness sweep results before SITL. Returns the 4-test PID/LQR/MPC Design Check for nominal, gust, battery sag, and motor loss, including classification and per-test grades.",
     inputSchema: {
       type: "object",
       properties: {
@@ -33,7 +35,8 @@ export const MCP_TOOLS: McpTool[] = [
   },
   {
     name: "find_failure_envelope",
-    description: "Binary-search wind gust, payload, battery sag, and motor-loss breaking points across PID, LQR, and MPC.",
+    description:
+      "Call after the stress suite when you need worst-case breaking points rather than a single gust or fault. Returns binary-searched gust, payload, battery-sag, and motor-loss ceilings for PID, LQR, and MPC.",
     inputSchema: {
       type: "object",
       properties: {
@@ -44,7 +47,8 @@ export const MCP_TOOLS: McpTool[] = [
   },
   {
     name: "suggest_design_changes",
-    description: "Return a pass/warn/fail verdict, ranked physical chokepoints, and quantified design-change suggestions.",
+    description:
+      "Call when you need the machine-readable verdict to report to the user. Returns pass/warn/fail, a plain-English summary, ranked physical chokepoints, hover T/W, and quantified design-change suggestions.",
     inputSchema: {
       type: "object",
       properties: {
@@ -56,7 +60,8 @@ export const MCP_TOOLS: McpTool[] = [
   },
   {
     name: "compare_revisions",
-    description: "Run analysis, stress-suite, and failure-envelope on two CAD revisions and return a deterministic diff of mass, T/W, static margin, clearance, gust/sag ceilings, stress score, and verdict.",
+    description:
+      "Call when two CAD revisions exist and you must decide whether the new airframe improved or regressed. Returns a deterministic diff of mass, T/W, static margin, clearance, gust/sag ceilings, stress score, and verdict, plus improved/regressed/unchanged lists.",
     inputSchema: {
       type: "object",
       required: ["pathA", "pathB"],
@@ -71,7 +76,8 @@ export const MCP_TOOLS: McpTool[] = [
   },
   {
     name: "get_replay_url",
-    description: "Build a visual replay URL (?mode=replay) for the Verdict + Flight Arena viewer.",
+    description:
+      "Call last when a human reviewer needs a browser link. Returns a ?mode=replay URL whose Design Digest shows Pass/Warn/Fail, thrust margin, CG status, worst gust/fault result, and a short takeaway.",
     inputSchema: {
       type: "object",
       properties: {

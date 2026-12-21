@@ -2,7 +2,7 @@
 
 ## Current stage
 
-GitHub Pages deployment in progress on `cursor/github-pages-deploy-7169`, targeting `main`. v4 is on `main`.
+Issue #8 AI-discoverability package and Replay Design Digest on `cursor/ai-discoverability-replay-digest-990b`, targeting a draft PR against `main`. v4 and GitHub Pages are on `main`.
 
 ## Repo
 
@@ -51,6 +51,14 @@ GitHub Pages deployment in progress on `cursor/github-pages-deploy-7169`, target
 - [x] Project Repo Starter baseline
 - [x] Planar 2D quadrotor PID sandbox (PR #1)
 
+## Issue #8 checklist
+
+- [x] `public/llms.txt` published agent guide covering pre-SITL use, CLI/MCP workflow, and JSON examples
+- [x] MCP tool descriptions state when to call each tool and what it returns
+- [x] README agent quickstart with copy-paste MCP / CLI setup
+- [x] `?mode=replay` Design Digest banner with verdict, thrust margin, CG status, worst gust/fault, and takeaway
+- [x] Tests for `llms.txt` build output, MCP metadata, and digest rendering
+
 ## GitHub Pages checklist
 
 - [x] Vite `base` is `/control-playground/` for the Pages build and `/` for local `dev` / `preview`
@@ -59,6 +67,8 @@ GitHub Pages deployment in progress on `cursor/github-pages-deploy-7169`, target
 
 ## Verification
 
+- Issue #8 branch: `npm run typecheck`, `npm run lint`, `npm test` (99/99), `npm run build`, and the GitHub Pages subpath build (`GITHUB_PAGES=true`) passed. `dist/llms.txt` is emitted and served at `/control-playground/llms.txt` on preview.
+- `?mode=replay` Design Digest shows Pass/Warn/Fail, thrust margin, CG status, worst gust/fault, and a 1–2 line takeaway on desktop and mobile.
 - `npm run typecheck`, `npm run lint`, `npm test` (87/87), and `npm run build` passed on the Pages branch.
 - Pages production build (`GITHUB_PAGES=true`) emits `/control-playground/assets/...` URLs in `dist/index.html`. Local `npm run build` still emits `/assets/...`.
 - Browser check: the Pages build loads at `/control-playground/` with styled arena, Design Check, tabs, and `?mode=replay`. Local `npm run preview` and `npm run dev` load at `/`.
