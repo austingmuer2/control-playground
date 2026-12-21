@@ -9,6 +9,7 @@ const REQUIRED_TOOLS = [
   "suggest_design_changes",
   "compare_revisions",
   "get_replay_url",
+  "export_handoff",
 ] as const;
 
 describe("MCP tool metadata", () => {

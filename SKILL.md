@@ -87,6 +87,7 @@ Name the CAD solids `motor1`, `prop1`, `wing`, `pusher`, `tail`, `battery`, `pay
 - `find_failure_envelope` — call for gust/payload/sag/motor-loss ceilings
 - `suggest_design_changes` — call for the pass/warn/fail verdict and quantified fixes
 - `compare_revisions` — call when two CAD revisions exist; returns a deterministic diff
+- `export_handoff` — call after a validated verdict; returns ArduPilot/Gazebo SITL handoff files or a validation failure
 - `get_replay_url` — call last; returns the `?mode=replay` Design Digest link
 
 ## Output contract

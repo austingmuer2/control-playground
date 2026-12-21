@@ -47,7 +47,7 @@ describe("CLI and MCP handoff", () => {
     expect(["pass", "warn", "fail"]).toContain(verdict.verdict.verdict);
   });
 
-  it("exposes five MCP tools and answers initialize/tools/list", async () => {
+  it("exposes MCP tools and answers initialize/tools/list", async () => {
     expect(MCP_TOOLS.map((tool) => tool.name)).toEqual([
       "analyze_airframe",
       "run_stress_suite",
@@ -55,11 +55,12 @@ describe("CLI and MCP handoff", () => {
       "suggest_design_changes",
       "compare_revisions",
       "get_replay_url",
+      "export_handoff",
     ]);
     const init = await handleRpc({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} });
     expect(init?.result).toMatchObject({ serverInfo: { name: "control-playground" } });
     const listed = await handleRpc({ jsonrpc: "2.0", id: 2, method: "tools/list" });
-    expect((listed?.result as { tools: unknown[] }).tools).toHaveLength(6);
+    expect((listed?.result as { tools: unknown[] }).tools).toHaveLength(7);
     expect(parseArgs(["compare", "a.obj", "b.obj", "--spec-a", "a.json", "--spec-b", "b.json", "--markdown"]).flags.specPathA).toBe("a.json");
     const cad = await callMcpTool("analyze_airframe", { path: "fixtures/cad/cube-10mm.step" });
     expect((cad as { ok: boolean }).ok).toBe(true);

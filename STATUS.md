@@ -2,7 +2,7 @@
 
 ## Current stage
 
-Issue #8 AI-discoverability package and Replay Design Digest on `cursor/ai-discoverability-replay-digest-990b`, targeting a draft PR against `main`. v4 and GitHub Pages are on `main`.
+v4, GitHub Pages, and the ArduPilot/Gazebo `export` handoff (PR #9) are on `main`. Issue #8 AI-discoverability package and Replay Design Digest are on `cursor/ai-discoverability-replay-digest-990b` (PR #10), merged with `origin/main`.
 
 ## Repo
 
@@ -69,7 +69,7 @@ Issue #8 AI-discoverability package and Replay Design Digest on `cursor/ai-disco
 
 ## Verification
 
-- Issue #8 branch: `npm run typecheck`, `npm run lint`, `npm test` (101/101), `npm run build`, and the GitHub Pages subpath build (`GITHUB_PAGES=true`) passed. `dist/llms.txt` is emitted and served at `/control-playground/llms.txt` on preview. After `npm run build:cli`, `npm test` leaves `dist/cli.js` and `dist/mcp-server.js` in place.
+- Issue #8 branch after merging PR #9: `npm run typecheck`, `npm run lint`, `npm test` (121/121), `npm run build:cli`, and `GITHUB_PAGES=true npm run build` passed. `tests/mcp-metadata.test.ts` covers `export_handoff`. After `npm run build:cli`, `npm test` leaves `dist/cli.js` and `dist/mcp-server.js` in place. `dist/llms.txt` is emitted for `/control-playground/llms.txt`.
 - `?mode=replay` Design Digest shows Pass/Warn/Fail, thrust margin, CG status, worst gust/fault, and a 1–2 line takeaway on desktop and mobile.
 - `npm run typecheck`, `npm run lint`, `npm test` (87/87), and `npm run build` passed on the Pages branch.
 - Pages production build (`GITHUB_PAGES=true`) emits `/control-playground/assets/...` URLs in `dist/index.html`. Local `npm run build` still emits `/assets/...`.
@@ -88,7 +88,16 @@ Issue #8 AI-discoverability package and Replay Design Digest on `cursor/ai-disco
 - Replay URLs serialize the mapped plant plus verdict fields.
 - GitHub Pages builds set `GITHUB_PAGES=true` so hashed assets resolve under `/control-playground/`. Local Vite stays at `/`.
 
+## Export handoff checklist
+
+- [x] CLI `export` and MCP `export_handoff` accept a design config or analyzed CAD result
+- [x] Formats: `ardupilot-params`, `gazebo-sdf`, `all`
+- [x] Refuse missing or non-physical mass, CG, inertia, or rotor layout with `validation_status`
+- [x] ArduPilot `.param` + JSON metadata labeled `# REVIEW BEFORE FLIGHT` / pre-SITL baseline
+- [x] Gazebo SDF `<inertial>` and rotor `<pose>` blocks in SI units with FLU/ENU vs FRD/NED stated
+- [x] typecheck, lint, test (107/107), and build passing on the export branch
+- [x] Audit fixes: strict units/frames, unhoverable refusal, XML comment sanitizing, typed thrust/spin checks, relative PD inertia, MCP Call/Returns + outDir
+
 ## Open blockers / next steps
 
-- GitHub Pages PR review and merge to `main`.
-- First Pages deploy runs after that merge; repository Pages source should be GitHub Actions.
+- Review PR #10. Do not merge to `main` without the owner's explicit go-ahead.
