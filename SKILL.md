@@ -61,7 +61,7 @@ npx control-playground compare rev-a.step rev-b.step --spec-a specA.json --spec-
 npx control-playground replay-url --cad path/to/airframe.step --spec spec.json --base-url http://localhost:5173/
 ```
 
-10. Start the viewer with `npm run dev` if it is not already running. The replay URL opens `?mode=replay` with the Verdict Banner, Flight Arena, and compact plots. Manual sliders stay inside **Manual Sandbox**.
+10. Start the viewer with `npm run dev` if it is not already running. The replay URL opens `?mode=replay` with the Design Digest banner, Flight Arena, and compact plots. Manual sliders stay inside **Manual Sandbox**.
 
 ## Spec file
 
@@ -82,12 +82,13 @@ Name the CAD solids `motor1`, `prop1`, `wing`, `pusher`, `tail`, `battery`, `pay
 
 ## MCP tools
 
-- `analyze_airframe`
-- `run_stress_suite`
-- `find_failure_envelope`
-- `suggest_design_changes`
-- `compare_revisions`
-- `get_replay_url`
+- `analyze_airframe` — call first with a CAD path; returns mass/CG/inertia, layout, margin, clearance
+- `run_stress_suite` — call after analyze; returns the 4-test PID/LQR/MPC Design Check
+- `find_failure_envelope` — call for gust/payload/sag/motor-loss ceilings
+- `suggest_design_changes` — call for the pass/warn/fail verdict and quantified fixes
+- `compare_revisions` — call when two CAD revisions exist; returns a deterministic diff
+- `export_handoff` — call after a validated verdict; returns ArduPilot/Gazebo SITL handoff files or a validation failure
+- `get_replay_url` — call last; returns the `?mode=replay` Design Digest link
 
 ## Output contract
 

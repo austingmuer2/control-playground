@@ -2,7 +2,7 @@
 
 ## Current stage
 
-v4 and GitHub Pages are on `main`. Draft PR in progress: deterministic ArduPilot/Gazebo `export` handoff (CLI + MCP) on `cursor/ardupilot-gazebo-export-833f`.
+v4, GitHub Pages, and the ArduPilot/Gazebo `export` handoff (PR #9) are on `main`. Issue #8 AI-discoverability package and Replay Design Digest are on `cursor/ai-discoverability-replay-digest-990b` (PR #10), merged with `origin/main`.
 
 ## Repo
 
@@ -51,6 +51,16 @@ v4 and GitHub Pages are on `main`. Draft PR in progress: deterministic ArduPilot
 - [x] Project Repo Starter baseline
 - [x] Planar 2D quadrotor PID sandbox (PR #1)
 
+## Issue #8 checklist
+
+- [x] `public/llms.txt` published agent guide covering pre-SITL use, CLI/MCP workflow, and JSON examples
+- [x] MCP tool descriptions state when to call each tool and what it returns
+- [x] README agent quickstart with copy-paste MCP / CLI setup
+- [x] `?mode=replay` Design Digest banner with verdict, thrust margin, CG status, worst gust/fault, and takeaway
+- [x] Tests for `llms.txt` build output, MCP metadata, and digest rendering
+- [x] `npm test` builds `llms.txt` into a temp outDir and leaves `dist/cli.js` / `dist/mcp-server.js` intact
+- [x] `llms.txt` and README document PR #9 `export` / `export_handoff` flags
+
 ## GitHub Pages checklist
 
 - [x] Vite `base` is `/control-playground/` for the Pages build and `/` for local `dev` / `preview`
@@ -59,6 +69,8 @@ v4 and GitHub Pages are on `main`. Draft PR in progress: deterministic ArduPilot
 
 ## Verification
 
+- Issue #8 branch after merging PR #9: `npm run typecheck`, `npm run lint`, `npm test` (121/121), `npm run build:cli`, and `GITHUB_PAGES=true npm run build` passed. `tests/mcp-metadata.test.ts` covers `export_handoff`. After `npm run build:cli`, `npm test` leaves `dist/cli.js` and `dist/mcp-server.js` in place. `dist/llms.txt` is emitted for `/control-playground/llms.txt`.
+- `?mode=replay` Design Digest shows Pass/Warn/Fail, thrust margin, CG status, worst gust/fault, and a 1–2 line takeaway on desktop and mobile.
 - `npm run typecheck`, `npm run lint`, `npm test` (87/87), and `npm run build` passed on the Pages branch.
 - Pages production build (`GITHUB_PAGES=true`) emits `/control-playground/assets/...` URLs in `dist/index.html`. Local `npm run build` still emits `/assets/...`.
 - Browser check: the Pages build loads at `/control-playground/` with styled arena, Design Check, tabs, and `?mode=replay`. Local `npm run preview` and `npm run dev` load at `/`.
@@ -88,4 +100,4 @@ v4 and GitHub Pages are on `main`. Draft PR in progress: deterministic ArduPilot
 
 ## Open blockers / next steps
 
-- Review the draft export-handoff PR. Do not merge to `main` without the owner's explicit go-ahead.
+- Review PR #10. Do not merge to `main` without the owner's explicit go-ahead.

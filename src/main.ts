@@ -14,6 +14,7 @@ import { SCENARIOS, scenarioParams, type ScenarioId } from "./sim/scenarios";
 import { cloneVehicleParams, type VehiclePresetId } from "./sim/vehicles";
 import { ControlPanel, type ArenaMode, type SpeedMultiplier } from "./ui/controls";
 import { degToRad } from "./ui/format";
+import { applyDesignDigest } from "./ui/digest";
 import { configToQuery, defaultConfig, parseConfig, type PlaygroundConfig } from "./ui/urlConfig";
 
 function requireCanvas(id: string): HTMLCanvasElement {
@@ -306,24 +307,7 @@ applyReplayChrome(config);
 function applyReplayChrome(cfg: PlaygroundConfig): void {
   const replay = cfg.mode === "replay";
   document.body.classList.toggle("replay-mode", replay);
-  const banner = document.getElementById("verdict-banner");
-  if (banner) {
-    banner.hidden = !replay;
-    banner.classList.remove("pass", "warn", "fail");
-    if (cfg.verdict === "pass" || cfg.verdict === "warn" || cfg.verdict === "fail") {
-      banner.classList.add(cfg.verdict);
-    }
-  }
-  const title = document.getElementById("verdict-title");
-  const summary = document.getElementById("verdict-summary");
-  const layout = document.getElementById("verdict-layout");
-  const twr = document.getElementById("verdict-twr");
-  const grade = document.getElementById("verdict-grade");
-  if (title) title.textContent = replay ? `${(cfg.verdict ?? "replay").toUpperCase()} · ${cfg.layout ?? "airframe"}` : "Awaiting analysis";
-  if (summary) summary.textContent = cfg.summary ?? "Replay view hides the manual sandbox so a generated link stays readable.";
-  if (layout) layout.textContent = cfg.layout ?? "—";
-  if (twr) twr.textContent = cfg.twr !== undefined ? `${cfg.twr.toFixed(2)}×` : "—";
-  if (grade) grade.textContent = cfg.verdict ?? "—";
+  applyDesignDigest(document, cfg, replay);
 }
 
 document.getElementById("btn-toggle-sandbox")?.addEventListener("click", () => {

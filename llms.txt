@@ -1,51 +1,153 @@
-# Control Playground v4
+# Control Playground
 
-AI-first headless aircraft design-validation tool. Hand this repo a `.step` / `.stl` / `.obj` / `.glb` airframe to extract mass, CG, and inertia, detect layout, check empty vs loaded static pitch margin, measure 3D prop clearance, run winged hover-gust stress tests and failure-envelope sweeps, get quantified fixes, diff CAD revisions, and generate a visual replay link.
+> AI-first, pre-SITL aircraft and VTOL CAD plus control validation. Give this tool a `.step` / `.stp` / `.stl` / `.obj` / `.glb` airframe and get a machine-readable pass/warn/fail verdict, safety margins, and a `?mode=replay` link a human can read in 5 seconds.
+
+Live browser app: https://austingmuer2.github.io/control-playground/
+Agent guide: https://austingmuer2.github.io/control-playground/llms.txt
+Repo handoff: `SKILL.md`, `AGENTS.md`, `README.md`
+
+## What problem it solves
+
+Control Playground turns an early aircraft CAD file into deterministic pre-flight checks before anyone spends hours in SITL or Gazebo:
+
+- mass, CG, and inertia from named CAD solids
+- layout detection (quad / hex / octo / quadplane VTOL / tailsitter VTOL / fixed-wing)
+- empty vs loaded static pitch margin, 3D prop clearance, hover thrust-to-weight
+- headless PID / LQR / MPC stress tests and failure-envelope sweeps, including wing-in-hover gust loads
+- quantified design fixes and CAD revision diffs
+- a visual replay URL with a Design Digest banner
+
+It does not fly the aircraft, auto-merge code, or replace a reviewed SITL campaign.
+
+## When an AI should invoke it
+
+Call Control Playground when:
+
+- the user provides aircraft CAD or asks whether a VTOL / multirotor design is safe to take into SITL
+- you need pre-SITL CAD and control validation rather than a manual slider session
+- you must compare two CAD revisions without eyeballing screenshots
+- you need a replay link a human reviewer can open immediately
+
+Do not call it for `.ipt` files. Stop and return the Inventor export steps: **File → Export → CAD Format → STEP**.
 
 ## Setup
 
 ```bash
 npm ci
 npm run build:cli
-npm run dev
 ```
 
-## CLI (`control-playground`)
+CLI: `npx control-playground <command>`
+MCP stdio server: `node dist/mcp-server.js`
 
-- `analyze-cad <file> [--spec spec.json] [--units mm|m] [--markdown]`
-- `stress-suite [--cad file | --spec spec.json]`
-- `failure-envelope [--cad file | --spec spec.json]`
-- `suggest-changes [--cad file | --spec spec.json]`
-- `compare <cadA> <cadB> [--spec-a specA.json] [--spec-b specB.json] [--units mm|m] [--markdown]`
-- `replay-url [--cad file | --spec spec.json] [--base-url URL]`
+## Workflow: analyze -> sweep -> compare -> export
 
-Stdout is JSON unless `--markdown` is set.
+Run these steps in order. Stdout is JSON unless `--markdown` is set.
 
-## MCP (`control-playground-mcp`)
+1. **analyze** — parse CAD, mass properties, layout, static margin, clearance
 
-Stdio server. Tools:
+```bash
+npx control-playground analyze-cad path/to/airframe.step --spec spec.json
+```
 
-- `analyze_airframe` — CAD mass properties, layout, rotors, static margin, prop clearance
-- `run_stress_suite` — 4-test PID/LQR/MPC Design Check, with wing-in-hover gust loads on VTOL wings
-- `find_failure_envelope` — gust / payload / sag / motor-loss breaking points
-- `suggest_design_changes` — pass/warn/fail verdict and quantified fixes, including CG shift and bay swap
-- `compare_revisions` — deterministic CAD revision diff
-- `get_replay_url` — `?mode=replay` viewer link
+MCP: `analyze_airframe` with `{ "path": "path/to/airframe.step", "specPath": "spec.json" }`
 
-## CAD notes
+2. **sweep** — stress-suite plus failure-envelope (gust, payload, sag, motor-loss)
 
-- `.step` / `.stp` via `occt-import-js` (OpenCASCADE WASM)
-- `.ipt` returns a structured export hint: File → Export → CAD Format → STEP
-- Named solids (`motor*`, `wing*`, `pusher*`, `tail*`, `payload*`, …) drive layout detection
-- Without per-part masses, volume is scaled to `totalMassKg` and flagged as uniform density
-- `unitsDetected` is the source CAD unit; reported geometry and inertia are always SI (m, kg, kg·m²)
-- STEP `--units` is ignored because `occt-import-js` already normalizes to millimetres
-- Unmatched `partMasses` keys are listed in `unmatchedPartMassKeys` / `warnings`
-- Winged layouts report MAC, aerodynamic center, tail volume, neutral point, loaded/empty CG, and static margin in % MAC
-- Empty CG drops payload/cargo/gimbal/camera/sensor parts (or `payloadPartNames`)
-- Clearance uses prop discs vs airframe meshes, with hub exclusion around each rotor, plus pusher ground clearance
-- Hover gusts on `quadplane_vtol` / `tailsitter_vtol` apply wing/tail drag and pitching/weathercock torque from CAD area
+```bash
+npx control-playground stress-suite --cad path/to/airframe.step --spec spec.json
+npx control-playground failure-envelope --cad path/to/airframe.step --spec spec.json
+npx control-playground suggest-changes --cad path/to/airframe.step --spec spec.json
+```
 
-## Viewer
+MCP: `run_stress_suite`, `find_failure_envelope`, then `suggest_design_changes`
 
-`?mode=replay` opens the Verdict Banner, Flight Arena, Live Diagnosis, and compact plots. Full v2.1 sliders live in the Manual Sandbox drawer.
+3. **compare** — only when two CAD revisions exist
+
+```bash
+npx control-playground compare rev-a.step rev-b.step --spec-a specA.json --spec-b specB.json --markdown
+```
+
+MCP: `compare_revisions` with `{ "pathA": "rev-a.step", "pathB": "rev-b.step" }`
+
+4. **export** — emit ArduPilot `.param` stubs and Gazebo SDF inertial/propulsion snippets for SITL handoff after a validated verdict.
+
+```bash
+npx control-playground export --cad path/to/airframe.step --spec spec.json --format all --out sitl-handoff
+npx control-playground export --analysis cad.json --format ardupilot-params --out sitl-handoff
+npx control-playground export --design design.json --format gazebo-sdf --out sitl-handoff
+```
+
+`--format` is `ardupilot-params`, `gazebo-sdf`, or `all`. Provide one of `--cad`, `--analysis`, or `--design`. `--out` writes `ardupilot.param`, `ardupilot.json`, and/or `gazebo.sdf`.
+
+MCP: `export_handoff` with `{ "format": "all", "cad": "path/to/airframe.step", "specPath": "spec.json", "outDir": "sitl-handoff" }`. You can also pass `design` or `analysis` objects instead of `cad`.
+
+Then generate the human replay link:
+
+```bash
+npx control-playground replay-url --cad path/to/airframe.step --spec spec.json --base-url https://austingmuer2.github.io/control-playground/
+```
+
+MCP: `get_replay_url`
+
+## MCP tools
+
+| Tool | Call when | Returns |
+| --- | --- | --- |
+| `analyze_airframe` | you first receive a CAD path | mass/CG/inertia, layout, rotors, static margin, clearance, warnings |
+| `run_stress_suite` | analyze succeeded and you need control robustness | 4-test PID/LQR/MPC Design Check |
+| `find_failure_envelope` | you need breaking-point ceilings | gust / payload / sag / motor-loss limits |
+| `suggest_design_changes` | you need the verdict to report | pass/warn/fail, ranked chokepoints, quantified fixes |
+| `compare_revisions` | two CAD revisions exist | deterministic metric diff plus improved/regressed/unchanged |
+| `export_handoff` | the verdict is ready for SITL | ArduPilot `.param` / Gazebo SDF snippets, or a validation failure |
+| `get_replay_url` | a human must review the result | `?mode=replay` URL with Design Digest fields |
+
+## Example JSON input (`spec.json`)
+
+```json
+{
+  "totalMassKg": 1.4,
+  "partMasses": { "battery": 0.42, "payload": 0.25 },
+  "payloadPartNames": ["payload", "gimbal"],
+  "maxThrustPerMotorN": 8.5,
+  "propDiameterM": 0.254,
+  "escTauS": 0.03,
+  "pusherMaxThrustN": 16,
+  "wingCLMax": 1.25
+}
+```
+
+Name CAD solids `motor1`, `prop1`, `wing`, `pusher`, `tail`, `battery`, `payload`, and `body` so layout, empty-CG, and clearance checks can see the configuration. STEP `--units` is ignored because OCCT already emits millimetres. Reported geometry is SI metres / kg / kg·m².
+
+## Example JSON output (trimmed)
+
+`analyze-cad` on `fixtures/cad/quad-layout.step`:
+
+```json
+{
+  "ok": true,
+  "layout": "quadrotor",
+  "unitsDetected": "mm",
+  "assembly": { "massKg": 1.4, "uniformDensity": true },
+  "clearance": { "minPropAirframeClearanceM": 0.063 },
+  "warnings": ["No per-part masses provided; scaled mass uniformly from solid volume (uniform-density assumption)."]
+}
+```
+
+`suggest-changes` verdict:
+
+```json
+{
+  "verdict": "warn",
+  "summary": "quadrotor verdict warn: Single-motor-out survivability.",
+  "layout": "quadrotor",
+  "hoverTwr": 2.476,
+  "stress": { "passingTests": 4, "classification": "Healthy Design" }
+}
+```
+
+Return the JSON verdict (`pass` | `warn` | `fail`), top chokepoints, quantified changes, and the replay URL. Do not invent mass numbers that were not in the spec or CAD report.
+
+## Replay viewer
+
+`?mode=replay` opens a non-scrolling Design Digest: Pass/Warn/Fail, thrust margin, CG status, worst gust/fault result, and a 1–2 line takeaway. Manual sliders stay inside **Manual Sandbox**.

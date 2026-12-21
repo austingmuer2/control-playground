@@ -20,16 +20,19 @@
         </div>
       </header>
 
-      <section id="verdict-banner" class="verdict-banner" hidden>
-        <div>
-          <p class="eyebrow">Design verdict</p>
+      <section id="verdict-banner" class="verdict-banner design-digest" hidden>
+        <div class="digest-lead">
+          <p class="eyebrow">Design Digest</p>
           <h2 id="verdict-title">Awaiting analysis</h2>
-          <p id="verdict-summary" class="hint">Open a replay link or run the CLI to populate this banner.</p>
+          <p id="verdict-summary" class="digest-takeaway hint">Open a replay link or run the CLI to populate this 5-second digest.</p>
         </div>
-        <dl class="verdict-metrics">
-          <div><dt>Layout</dt><dd id="verdict-layout">—</dd></div>
-          <div><dt>Hover TWR</dt><dd id="verdict-twr">—</dd></div>
-          <div><dt>Grade</dt><dd id="verdict-grade">—</dd></div>
+        <dl class="verdict-metrics digest-metrics">
+          <div><dt>Thrust margin</dt><dd id="digest-thrust">—</dd></div>
+          <div><dt>CG status</dt><dd id="digest-cg">—</dd></div>
+          <div><dt>Worst gust/fault</dt><dd id="digest-worst">—</dd></div>
+          <div hidden><dt>Layout</dt><dd id="verdict-layout">—</dd></div>
+          <div hidden><dt>Hover TWR</dt><dd id="verdict-twr">—</dd></div>
+          <div hidden><dt>Grade</dt><dd id="verdict-grade">—</dd></div>
         </dl>
       </section>
 
