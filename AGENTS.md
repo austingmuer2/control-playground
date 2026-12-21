@@ -69,3 +69,24 @@ claude mcp add control-playground -- node dist/mcp-server.js
 - Never merge to `main`, push directly to `main`, or publish/deploy publicly without the owner's explicit go-ahead.
 - Never pull in private or partner code from other repos.
 - Keep `STATUS.md` updated at the end of every milestone or PR.
+
+## Universal Reliability Guardrails
+
+1. **Units & coordinate frames:** Declare and validate units and coordinate frames against an explicit allowlist; unknown or misspelled values must fail clearly (never silent fallback). Tests must use values where a wrong unit changes the answer.
+2. **No silent defaults:** Report the source of any default or fallback; missing, unmatched, or non-numeric required inputs must return a structured error (never `ok`, `None`, `NaN`, or blank).
+3. **Physical impossibility & scaled tolerances:** Physically impossible results must return `fail` (not `warn` or `ok`); scale numerical tolerances to the magnitude being checked.
+4. **End-to-end verification before calling work done:** Exercise real entry points (`npx`, built CLI, MCP server), confirm changed code paths actually ran, ensure tests do not wipe `dist/` build artifacts, and verify docs/MCP descriptions match actual flags and commands.
+5. **Known-answer + broken-input tests:** Include known-answer tests and deliberately-broken-input tests for every new calculation.
+6. **Cross-PR integration testing:** Test parallel branches merged together when multiple PRs are open.
+7. **False Comfort note:** Include a short **False Comfort** note in every completion report naming what tests did *not* cover.
+8. **Independent second-opinion review:** Run a read-only second-opinion review from raw inputs/outputs before merging physics, unit, or exporter changes.
+
+## Control Playground Domain Checks
+
+- State SI units and FLU/ENU vs. FRD/NED explicitly in every output, with allowlisted input values.
+- Measure geometry from actual 3D mesh vertices (not axis-aligned bounding boxes) so rotated/vertical parts are accurate; always apply OCCT mm→m normalization on STEP files.
+- Label thrust per motor consistently everywhere.
+- Every sweep honors motor/ESC lag (`motorTau`).
+- Advisor fixes must be physically feasible, never silently bundled, and must make the design pass when applied.
+- Scale thresholds across aircraft size classes (1 kg to 50 kg).
+- Verify major engine/advisor changes on Austin's real STEP models plus deliberately broken designs (keeping private `.step` files strictly local and never committing/pushing them).
