@@ -1,4 +1,14 @@
-import { analyzeCadPath, runCompare, runEnvelope, runReplayUrl, runStress, runSuggest } from "../cli/engine";
+import {
+  analyzeCadPath,
+  persistExportResult,
+  runCompare,
+  runEnvelope,
+  runExport,
+  runReplayUrl,
+  runStress,
+  runSuggest,
+} from "../cli/engine";
+import { exportHandoff, isExportFormat } from "../export";
 
 export interface McpTool {
   name: string;
@@ -81,6 +91,65 @@ export const MCP_TOOLS: McpTool[] = [
       },
     },
   },
+  {
+    name: "export_handoff",
+    description:
+      "Call export_handoff with a design config, analyzed CAD result, or CAD path plus format ardupilot-params|gazebo-sdf|all. Returns a pre-SITL ArduPilot .param stub, JSON metadata, and/or Gazebo SDF snippet, or a structured validation_status failure when mass, CG, inertia, rotors, units, or frames are missing or non-physical.",
+    inputSchema: {
+      type: "object",
+      required: ["format"],
+      properties: {
+        format: { type: "string", enum: ["ardupilot-params", "gazebo-sdf", "all"] },
+        cad: { type: "string", description: "CAD path to analyze before export" },
+        specPath: { type: "string" },
+        design: {
+          type: "object",
+          description:
+            "Design config. Fields: massKg, cg {x,y,z}, inertiaCg 3x3, rotors [{name, position {x,y,z}, spin 1|-1|cw|ccw}], layout, frame flu|enu|frd|ned|z-up|y-up, units {length mm|cm|m|in, mass kg|g, inertia kg*m^2|kg*mm^2|g*mm^2|kg*cm^2}, maxThrustPerMotorN, propDiameterM, source.",
+          properties: {
+            massKg: { type: "number" },
+            cg: {
+              type: "object",
+              properties: { x: { type: "number" }, y: { type: "number" }, z: { type: "number" } },
+            },
+            inertiaCg: { type: "array", description: "3x3 inertia tensor about the CG" },
+            rotors: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: {
+                  name: { type: "string" },
+                  position: {
+                    type: "object",
+                    properties: { x: { type: "number" }, y: { type: "number" }, z: { type: "number" } },
+                  },
+                  spin: { description: "1 or ccw, or -1 or cw" },
+                },
+              },
+            },
+            layout: {
+              type: "string",
+              enum: ["quadrotor", "hexrotor", "octorotor", "quadplane_vtol", "tailsitter_vtol", "fixed-wing", "unknown"],
+            },
+            frame: { type: "string", enum: ["flu", "enu", "frd", "ned", "z-up", "y-up"] },
+            units: {
+              type: "object",
+              properties: {
+                length: { type: "string", enum: ["mm", "cm", "m", "in"] },
+                mass: { type: "string", enum: ["kg", "g"] },
+                inertia: { type: "string", enum: ["kg*m^2", "kg*mm^2", "g*mm^2", "kg*cm^2"] },
+              },
+            },
+            maxThrustPerMotorN: { type: "number" },
+            propDiameterM: { type: "number" },
+            source: { type: "string" },
+          },
+        },
+        analysis: { type: "object", description: "Previous analyze-cad / analyze_airframe JSON result" },
+        outDir: { type: "string", description: "Optional directory for ardupilot.param, ardupilot.json, and gazebo.sdf" },
+      },
+    },
+  },
 ];
 
 export async function callMcpTool(name: string, args: Record<string, unknown>): Promise<unknown> {
@@ -115,5 +184,29 @@ export async function callMcpTool(name: string, args: Record<string, unknown>): 
       baseUrl: typeof args.baseUrl === "string" ? args.baseUrl : undefined,
     });
   }
+  if (name === "export_handoff") {
+    if (!isExportFormat(args.format)) {
+      throw new Error("export_handoff requires format ardupilot-params, gazebo-sdf, or all");
+    }
+    const outDir = typeof args.outDir === "string" ? args.outDir : undefined;
+    if (args.design || args.analysis) {
+      const result = exportHandoff({
+        format: args.format,
+        design: isRecord(args.design) ? args.design : undefined,
+        analysis: isRecord(args.analysis) ? args.analysis : undefined,
+      });
+      return outDir ? persistExportResult(result, outDir) : result;
+    }
+    return runExport({
+      format: args.format,
+      cadPath: cad,
+      specPath,
+      outDir,
+    });
+  }
   throw new Error(`Unknown tool ${name}`);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }

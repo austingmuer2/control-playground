@@ -2,7 +2,7 @@
 
 ## Current stage
 
-GitHub Pages deployment in progress on `cursor/github-pages-deploy-7169`, targeting `main`. v4 is on `main`.
+v4 and GitHub Pages are on `main`. Draft PR in progress: deterministic ArduPilot/Gazebo `export` handoff (CLI + MCP) on `cursor/ardupilot-gazebo-export-833f`.
 
 ## Repo
 
@@ -76,7 +76,16 @@ GitHub Pages deployment in progress on `cursor/github-pages-deploy-7169`, target
 - Replay URLs serialize the mapped plant plus verdict fields.
 - GitHub Pages builds set `GITHUB_PAGES=true` so hashed assets resolve under `/control-playground/`. Local Vite stays at `/`.
 
+## Export handoff checklist
+
+- [x] CLI `export` and MCP `export_handoff` accept a design config or analyzed CAD result
+- [x] Formats: `ardupilot-params`, `gazebo-sdf`, `all`
+- [x] Refuse missing or non-physical mass, CG, inertia, or rotor layout with `validation_status`
+- [x] ArduPilot `.param` + JSON metadata labeled `# REVIEW BEFORE FLIGHT` / pre-SITL baseline
+- [x] Gazebo SDF `<inertial>` and rotor `<pose>` blocks in SI units with FLU/ENU vs FRD/NED stated
+- [x] typecheck, lint, test (107/107), and build passing on the export branch
+- [x] Audit fixes: strict units/frames, unhoverable refusal, XML comment sanitizing, typed thrust/spin checks, relative PD inertia, MCP Call/Returns + outDir
+
 ## Open blockers / next steps
 
-- GitHub Pages PR review and merge to `main`.
-- First Pages deploy runs after that merge; repository Pages source should be GitHub Actions.
+- Review the draft export-handoff PR. Do not merge to `main` without the owner's explicit go-ahead.
