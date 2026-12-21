@@ -10,7 +10,7 @@ export function buildGazeboSdf(design: NormalizedDesign): string {
     `<!-- REVIEW BEFORE FLIGHT -->`,
     `<!-- control-playground Gazebo SDF inertial/propulsion snippet -->`,
     `<!-- ${BASELINE_LABEL} — not a flight-ready model -->`,
-    `<!-- source: ${escapeXml(design.source)} -->`,
+    `<!-- source: ${escapeXmlComment(design.source)} -->`,
     `<!-- units: mass kg, length m, inertia kg*m^2 (SI) -->`,
     `<!-- coordinate frames: body FLU (x forward, y left, z up); world ENU -->`,
     `<!-- ArduPilot FRD/NED uses flipped Y and Z relative to this FLU snippet -->`,
@@ -36,7 +36,7 @@ export function buildGazeboSdf(design: NormalizedDesign): string {
   for (const rotor of design.rotorsFlu) {
     const direction = rotor.spin === 1 ? "ccw" : "cw";
     lines.push(`    <link name="${escapeXml(rotor.name)}">`);
-    lines.push(`      <!-- rotor mount FLU; spin ${rotor.spin} (${direction} about +Z) -->`);
+    lines.push(`      <!-- rotor mount FLU; spin ${rotor.spin} (${escapeXmlComment(direction)} about +Z) -->`);
     lines.push(`      <pose>${pose(rotor.position)}</pose>`);
     lines.push(`    </link>`);
   }
@@ -53,4 +53,12 @@ function pose(point: { x: number; y: number; z: number }): string {
 
 function escapeXml(value: string): string {
   return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+}
+
+/** XML comments cannot contain `--` or end with `-`. */
+export function escapeXmlComment(value: string): string {
+  let next = value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  while (next.includes("--")) next = next.replace(/--/g, "- -");
+  if (next.endsWith("-")) next = `${next} `;
+  return next;
 }

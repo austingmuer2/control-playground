@@ -111,6 +111,9 @@ export function buildArduPilotExport(design: NormalizedDesign): {
 function hoverThrottle(design: NormalizedDesign, warnings: string[]): number | null {
   if (design.maxThrustPerMotorN === null || design.rotorsFlu.length === 0) return null;
   const raw = (design.massKg * GRAVITY) / (design.rotorsFlu.length * design.maxThrustPerMotorN);
+  if (raw >= 1) {
+    throw new Error(`Aircraft cannot hover: hover thrust fraction ${formatSi(raw)} >= 1.0`);
+  }
   if (raw < HOVER_MIN || raw > HOVER_MAX) {
     warnings.push(
       `Hover throttle estimate ${formatSi(raw)} is outside ArduPilot MOT_THST_HOVER range ${HOVER_MIN}-${HOVER_MAX}; value was clamped.`,

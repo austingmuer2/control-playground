@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -331,6 +332,178 @@ describe("CAD analysis export and CLI/MCP interface", () => {
       design: validDesign({ massKg: -0.2 }),
     });
     expect((bad as { ok: boolean; validation_status: string }).validation_status).toBe("fail");
+  });
+});
+
+describe("audit regressions for export handoff", () => {
+  it("rejects unknown units and frames, and normalizes valid casing", () => {
+    const badMass = exportHandoff({
+      format: "all",
+      design: validDesign({ units: { length: "m", mass: "lb" as never, inertia: "kg*m^2" } }),
+    });
+    expect(badMass.ok).toBe(false);
+    expect(badMass.validation_status).toBe("fail");
+    expect(badMass.errors.join(" ")).toMatch(/mass unit/i);
+
+    const badFrame = exportHandoff({
+      format: "gazebo-sdf",
+      design: validDesign({ frame: "NEDISH" as never }),
+    });
+    expect(badFrame.ok).toBe(false);
+    expect(badFrame.errors.join(" ")).toMatch(/coordinate frame/i);
+
+    const upperMm = exportHandoff({
+      format: "gazebo-sdf",
+      design: validDesign({
+        cg: { x: 10, y: 20, z: 30 },
+        units: { length: "MM" as never, mass: "kg", inertia: "kg*m^2" },
+        rotors: [
+          { name: "motor1", position: { x: 170, y: 170, z: 40 }, spin: 1 },
+          { name: "motor2", position: { x: -170, y: 170, z: 40 }, spin: -1 },
+          { name: "motor3", position: { x: -170, y: -170, z: 40 }, spin: 1 },
+          { name: "motor4", position: { x: 170, y: -170, z: 40 }, spin: -1 },
+        ],
+      }),
+    });
+    expect(upperMm.ok).toBe(true);
+    expect(sdfPose(upperMm.gazebo!.sdf, "<inertial>").y).toBeCloseTo(0.02, 9);
+
+    const upperFrd = exportHandoff({
+      format: "all",
+      design: validDesign({
+        frame: "FRD" as never,
+        cg: { x: 0.01, y: -0.02, z: -0.03 },
+        rotors: [
+          { name: "motor1", position: { x: 0.17, y: -0.17, z: -0.04 }, spin: 1 },
+          { name: "motor2", position: { x: -0.17, y: -0.17, z: -0.04 }, spin: -1 },
+          { name: "motor3", position: { x: -0.17, y: 0.17, z: -0.04 }, spin: 1 },
+          { name: "motor4", position: { x: 0.17, y: 0.17, z: -0.04 }, spin: -1 },
+        ],
+      }),
+    });
+    expect(upperFrd.ok).toBe(true);
+    expect(sdfPose(upperFrd.gazebo!.sdf, "<inertial>")).toEqual({ x: 0.01, y: 0.02, z: 0.03 });
+    expect(upperFrd.ardupilot!.metadata.cg_frd_m).toEqual({ x: 0.01, y: -0.02, z: -0.03 });
+  });
+
+  it("refuses an underpowered aircraft that cannot hover", () => {
+    const result = exportHandoff({
+      format: "all",
+      design: validDesign({ massKg: 20, maxThrustPerMotorN: 8.5 }),
+    });
+    expect(result.ok).toBe(false);
+    expect(result.validation_status).toBe("fail");
+    expect(result.errors.join(" ")).toMatch(/cannot hover/i);
+    expect(result.ardupilot).toBeUndefined();
+  });
+
+  it("sanitizes -- in SDF XML comments so xmllint accepts the snippet", () => {
+    const result = exportHandoff({
+      format: "gazebo-sdf",
+      design: validDesign({ source: "rev--A --> <x>" }),
+    });
+    expect(result.ok).toBe(true);
+    expect(result.gazebo!.sdf).not.toMatch(/<!--[^>]*--[^>]*-->/);
+    const dir = mkdtempSync(join(tmpdir(), "cp-sdf-"));
+    const path = join(dir, "gazebo.sdf");
+    writeFileSync(path, result.gazebo!.sdf);
+    execFileSync("xmllint", ["--noout", path]);
+  });
+
+  it("returns structured JSON for non-numeric thrust instead of throwing", async () => {
+    const result = exportHandoff({
+      format: "all",
+      design: validDesign({ maxThrustPerMotorN: "abc" as never }),
+    });
+    expect(result.ok).toBe(false);
+    expect(result.validation_status).toBe("fail");
+    expect(result.errors.join(" ")).toMatch(/maxThrustPerMotorN/);
+
+    const dir = mkdtempSync(join(tmpdir(), "cp-thrust-"));
+    const designPath = join(dir, "design.json");
+    writeFileSync(designPath, JSON.stringify({ ...validDesign(), maxThrustPerMotorN: "abc" }));
+    const cli = await runExport({ designPath, format: "all" });
+    expect(cli.ok).toBe(false);
+    expect(cli.validation_status).toBe("fail");
+    expect(cli.errors.join(" ")).toMatch(/maxThrustPerMotorN/);
+  });
+
+  it("maps cw/ccw spin to distinct signs and rejects invalid spin or rotor counts", () => {
+    const spun = exportHandoff({
+      format: "all",
+      design: validDesign({
+        rotors: [
+          { name: "motor1", position: { x: 0.17, y: 0.17, z: 0.04 }, spin: "ccw" },
+          { name: "motor2", position: { x: -0.17, y: 0.17, z: 0.04 }, spin: "cw" },
+          { name: "motor3", position: { x: -0.17, y: -0.17, z: 0.04 }, spin: "ccw" },
+          { name: "motor4", position: { x: 0.17, y: -0.17, z: 0.04 }, spin: "cw" },
+        ],
+      }),
+    });
+    expect(spun.ok).toBe(true);
+    expect(spun.ardupilot!.metadata.rotors_frd.map((rotor) => rotor.spin)).toEqual([1, -1, 1, -1]);
+    expect(spun.gazebo!.sdf).toMatch(/spin 1 \(ccw/);
+    expect(spun.gazebo!.sdf).toMatch(/spin -1 \(cw/);
+
+    const invalid = exportHandoff({
+      format: "all",
+      design: validDesign({
+        rotors: [
+          { name: "motor1", position: { x: 0.17, y: 0.17, z: 0.04 }, spin: "clockwise" },
+          { name: "motor2", position: { x: -0.17, y: 0.17, z: 0.04 }, spin: -1 },
+          { name: "motor3", position: { x: -0.17, y: -0.17, z: 0.04 }, spin: 1 },
+          { name: "motor4", position: { x: 0.17, y: -0.17, z: 0.04 }, spin: -1 },
+        ],
+      }),
+    });
+    expect(invalid.validation_status).toBe("fail");
+    expect(invalid.errors.join(" ")).toMatch(/spin/i);
+
+    const mismatch = exportHandoff({
+      format: "all",
+      design: validDesign({
+        layout: "quadrotor",
+        rotors: [
+          { name: "motor1", position: { x: 0.17, y: 0.17, z: 0.04 }, spin: 1 },
+          { name: "motor2", position: { x: -0.17, y: 0.17, z: 0.04 }, spin: -1 },
+          { name: "motor3", position: { x: -0.17, y: -0.17, z: 0.04 }, spin: 1 },
+        ],
+      }),
+    });
+    expect(mismatch.validation_status).toBe("fail");
+    expect(mismatch.errors.join(" ")).toMatch(/FRAME_CLASS|rotor count/i);
+  });
+
+  it("accepts small-drone 1e-5 kg*m^2 inertias and still rejects non-PD tensors", () => {
+    const small = pdInertia(1e-5, 1e-5, 2e-5, 0, 0, 0);
+    expect(isPositiveDefiniteInertia(small)).toBe(true);
+    const result = exportHandoff({
+      format: "all",
+      design: validDesign({ inertiaCg: small }),
+    });
+    expect(result.ok).toBe(true);
+    expect(isPositiveDefiniteInertia(pdInertia(-1e-5, 1e-5, 2e-5, 0, 0, 0))).toBe(false);
+  });
+
+  it("documents export_handoff with Call/Returns phrasing and honors outDir for design input", async () => {
+    const tool = MCP_TOOLS.find((entry) => entry.name === "export_handoff");
+    expect(tool?.description).toMatch(/Call/);
+    expect(tool?.description).toMatch(/Returns/);
+    const designSchema = (tool?.inputSchema.properties as { design?: { properties?: Record<string, unknown> } }).design;
+    expect(designSchema?.properties?.massKg).toBeTruthy();
+    expect(designSchema?.properties?.cg).toBeTruthy();
+    expect(designSchema?.properties?.inertiaCg).toBeTruthy();
+    expect(designSchema?.properties?.rotors).toBeTruthy();
+
+    const dir = mkdtempSync(join(tmpdir(), "cp-mcp-export-"));
+    const result = await callMcpTool("export_handoff", {
+      format: "all",
+      design: validDesign(),
+      outDir: dir,
+    });
+    expect((result as { ok: boolean }).ok).toBe(true);
+    expect(readFileSync(join(dir, "ardupilot.param"), "utf8")).toMatch(/REVIEW BEFORE FLIGHT/);
+    expect(readFileSync(join(dir, "gazebo.sdf"), "utf8")).toContain("<inertial>");
   });
 });
 

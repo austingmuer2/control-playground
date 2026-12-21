@@ -1,6 +1,15 @@
 import type { Mat3, Vec3 } from "../cad/types";
 import type { ExportFrame } from "./types";
 
+export const EXPORT_FRAMES = ["flu", "enu", "frd", "ned", "z-up", "y-up"] as const;
+
+export function parseExportFrame(value: unknown): ExportFrame | null {
+  if (value === undefined) return "flu";
+  if (typeof value !== "string") return null;
+  const normalized = value.trim().toLowerCase();
+  return (EXPORT_FRAMES as readonly string[]).includes(normalized) ? (normalized as ExportFrame) : null;
+}
+
 /**
  * CAD analysis stores geometry as z-up after optional y-up conversion.
  * This exporter treats that z-up body frame as FLU (x forward, y left, z up),

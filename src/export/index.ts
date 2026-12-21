@@ -19,6 +19,15 @@ export type {
 export { BASELINE_LABEL } from "./types";
 
 export function exportHandoff(input: ExportInput): ExportResult {
+  try {
+    return exportHandoffUnsafe(input);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return failResult(isExportFormat(input.format) ? input.format : "all", "unknown", [message], []);
+  }
+}
+
+function exportHandoffUnsafe(input: ExportInput): ExportResult {
   const format = normalizeFormat(input.format);
   const normalized = normalizeExportInput({ ...input, format });
   const errors = [...normalized.errors];
@@ -41,17 +50,7 @@ export function exportHandoff(input: ExportInput): ExportResult {
   };
 
   if (!normalized.design || errors.length > 0) {
-    return {
-      ok: false,
-      validation_status: "fail",
-      format,
-      baseline_label: BASELINE_LABEL,
-      source: normalized.source,
-      warnings,
-      errors,
-      coordinate_frames: frames,
-      units: SI_UNITS,
-    };
+    return failResult(format, normalized.source, errors, warnings, frames);
   }
 
   const ardupilot = format === "gazebo-sdf" ? undefined : buildArduPilotExport(normalized.design);
@@ -90,4 +89,30 @@ function normalizeFormat(format: ExportFormat | string): ExportFormat {
     throw new Error(`Unknown export format "${String(format)}". Use ardupilot-params, gazebo-sdf, or all.`);
   }
   return format;
+}
+
+function failResult(
+  format: ExportFormat,
+  source: string,
+  errors: string[],
+  warnings: string[],
+  frames: ExportResult["coordinate_frames"] = {
+    gazebo_body: "FLU",
+    gazebo_world: "ENU",
+    ardupilot_body: "FRD",
+    ardupilot_nav: "NED",
+    source: "unknown",
+  },
+): ExportResult {
+  return {
+    ok: false,
+    validation_status: "fail",
+    format,
+    baseline_label: BASELINE_LABEL,
+    source,
+    warnings,
+    errors,
+    coordinate_frames: frames,
+    units: SI_UNITS,
+  };
 }

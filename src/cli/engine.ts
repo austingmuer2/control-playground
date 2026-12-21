@@ -109,6 +109,11 @@ export async function runExport(flags: EngineFlags): Promise<ExportResult> {
   return result;
 }
 
+export async function persistExportResult(result: ExportResult, outDir: string): Promise<ExportResult> {
+  if (result.ok) result.files = await writeExportFiles(outDir, result);
+  return result;
+}
+
 async function loadJson(path: string): Promise<unknown> {
   return JSON.parse(await readFile(path, "utf8")) as unknown;
 }

@@ -51,9 +51,24 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       return 0;
     }
     if (command === "export") {
-      const result = await runExport(flags);
-      writeResult(result, flags.markdown, "SITL handoff export");
-      return result.ok ? 0 : 2;
+      try {
+        const result = await runExport(flags);
+        writeResult(result, flags.markdown, "SITL handoff export");
+        return result.ok ? 0 : 2;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        writeResult(
+          {
+            ok: false,
+            validation_status: "fail",
+            errors: [message],
+            warnings: [],
+          },
+          flags.markdown,
+          "SITL handoff export",
+        );
+        return 2;
+      }
     }
     if (command === "compare") {
       const cadA = positional[0];

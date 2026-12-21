@@ -16,7 +16,7 @@ export interface ExportUnits {
 export interface ExportRotor {
   name: string;
   position: Vec3;
-  spin?: 1 | -1;
+  spin?: 1 | -1 | "cw" | "ccw" | string | number;
 }
 
 export interface ExportDesign {

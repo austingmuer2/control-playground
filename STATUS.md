@@ -83,7 +83,8 @@ v4 and GitHub Pages are on `main`. Draft PR in progress: deterministic ArduPilot
 - [x] Refuse missing or non-physical mass, CG, inertia, or rotor layout with `validation_status`
 - [x] ArduPilot `.param` + JSON metadata labeled `# REVIEW BEFORE FLIGHT` / pre-SITL baseline
 - [x] Gazebo SDF `<inertial>` and rotor `<pose>` blocks in SI units with FLU/ENU vs FRD/NED stated
-- [x] typecheck, lint, test (100/100), and build passing on the export branch
+- [x] typecheck, lint, test (107/107), and build passing on the export branch
+- [x] Audit fixes: strict units/frames, unhoverable refusal, XML comment sanitizing, typed thrust/spin checks, relative PD inertia, MCP Call/Returns + outDir
 
 ## Open blockers / next steps
 
