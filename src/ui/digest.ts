@@ -45,14 +45,14 @@ export function digestFromVerdict(verdict: DesignVerdict): DesignDigest {
 export function buildDesignDigest(cfg: PlaygroundConfig): DesignDigest {
   const verdict = normalizeGrade(cfg.verdict);
   const layout = cfg.layout ?? "airframe";
-  const twr = cfg.twr ?? hoverTwr(cfg.params);
+  const twr = typeof cfg.twr === "number" && Number.isFinite(cfg.twr) ? cfg.twr : hoverTwr(cfg.params);
   return {
     verdict,
     verdictLabel: verdict === "unknown" ? "REPLAY" : verdict.toUpperCase(),
     layout,
     thrustMargin: formatThrustMargin(twr),
     cgStatus: cfg.cg?.trim() || fallbackCgStatus(layout),
-    worstCase: cfg.worst?.trim() || fallbackWorstCase(cfg.summary),
+    worstCase: cfg.worst?.trim() || fallbackWorstCase(),
     takeaway: clipTakeaway(cfg.summary ?? "Replay view hides the manual sandbox so a generated link stays readable."),
   };
 }
@@ -96,6 +96,7 @@ export function applyDesignDigest(doc: DigestDocument, cfg: PlaygroundConfig, re
 }
 
 function formatThrustMargin(twr: number): string {
+  if (!Number.isFinite(twr)) return "hover T/W unavailable";
   return `${twr.toFixed(2)}× hover T/W`;
 }
 
@@ -117,7 +118,7 @@ function formatWorstCase(verdict: DesignVerdict): string {
   if (gust?.furthestValue != null) {
     return `gust ceiling ${gust.furthestValue.toFixed(1)} m/s`;
   }
-  return fallbackWorstCase(verdict.summary);
+  return fallbackWorstCase();
 }
 
 function fallbackCgStatus(layout: string): string {
@@ -125,9 +126,8 @@ function fallbackCgStatus(layout: string): string {
   return `n/a · ${layout} has no wing`;
 }
 
-function fallbackWorstCase(summary: string | undefined): string {
-  if (summary && /gust|fault|motor|sag|stress/i.test(summary)) return summary;
-  return summary?.trim() || "worst-case gust/fault not encoded";
+function fallbackWorstCase(): string {
+  return "worst-case gust/fault not encoded in this replay link";
 }
 
 function gustFaultRank(id: string): number {

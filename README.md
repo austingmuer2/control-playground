@@ -22,8 +22,11 @@ npx control-playground analyze-cad path/to/airframe.step --spec spec.json
 npx control-playground stress-suite --cad path/to/airframe.step --spec spec.json
 npx control-playground failure-envelope --cad path/to/airframe.step --spec spec.json
 npx control-playground compare rev-a.step rev-b.step --spec-a specA.json --spec-b specB.json
+npx control-playground export --cad path/to/airframe.step --spec spec.json --format all --out sitl-handoff
 npx control-playground replay-url --cad path/to/airframe.step --spec spec.json --base-url http://localhost:5173/
 ```
+
+`export` accepts `--cad`, `--analysis cad.json`, or `--design design.json`, plus `--format ardupilot-params|gazebo-sdf|all` and `--out <dir>`.
 
 MCP stdio server:
 
@@ -50,7 +53,7 @@ Cursor / generic MCP config:
 }
 ```
 
-MCP tools: `analyze_airframe` → `run_stress_suite` → `find_failure_envelope` → `suggest_design_changes` → `compare_revisions` (when two revisions exist) → `get_replay_url`. The `export` CLI/MCP handoff is the SITL step after a validated verdict.
+MCP tools: `analyze_airframe` → `run_stress_suite` → `find_failure_envelope` → `suggest_design_changes` → `compare_revisions` (when two revisions exist) → `export_handoff` → `get_replay_url`. Call `export_handoff` with `format` (`ardupilot-params` | `gazebo-sdf` | `all`) and one of `cad`, `design`, or `analysis`; optional `outDir` writes the handoff files.
 
 ## Features
 

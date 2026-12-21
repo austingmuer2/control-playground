@@ -1,15 +1,30 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 const root = process.cwd();
 const publicLlms = join(root, "public/llms.txt");
 const repoLlms = join(root, "llms.txt");
+const tempDirs: string[] = [];
 
 function read(path: string): string {
   return readFileSync(path, "utf8");
 }
+
+function makeOutDir(): string {
+  const dir = mkdtempSync(join(tmpdir(), "cp-llms-"));
+  tempDirs.push(dir);
+  return dir;
+}
+
+afterEach(() => {
+  while (tempDirs.length) {
+    const dir = tempDirs.pop();
+    if (dir) rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 describe("llms.txt agent discoverability", () => {
   it("publishes public/llms.txt with the pre-SITL workflow and JSON examples", () => {
@@ -26,6 +41,12 @@ describe("llms.txt agent discoverability", () => {
     expect(text).toContain("failure-envelope");
     expect(text).toContain("compare");
     expect(text).toContain("export");
+    expect(text).toContain("--design");
+    expect(text).toContain("--analysis");
+    expect(text).toContain("--format");
+    expect(text).toContain("ardupilot-params");
+    expect(text).toContain("gazebo-sdf");
+    expect(text).toContain("export_handoff");
     expect(text).toContain("analyze_airframe");
     expect(text).toContain("run_stress_suite");
     expect(text).toContain("find_failure_envelope");
@@ -41,22 +62,27 @@ describe("llms.txt agent discoverability", () => {
     expect(read(repoLlms)).toBe(read(publicLlms));
   });
 
-  it("copies llms.txt into dist during the Vite build", () => {
-    execFileSync("npx", ["vite", "build"], { cwd: root, stdio: "pipe" });
-    const distLlms = join(root, "dist/llms.txt");
-    expect(existsSync(distLlms)).toBe(true);
-    expect(read(distLlms)).toBe(read(publicLlms));
+  it("copies llms.txt into a temporary Vite outDir without touching dist/", () => {
+    const outDir = makeOutDir();
+    const cliBefore = existsSync(join(root, "dist/cli.js"));
+    const mcpBefore = existsSync(join(root, "dist/mcp-server.js"));
+    execFileSync("npx", ["vite", "build", "--outDir", outDir, "--emptyOutDir"], { cwd: root, stdio: "pipe" });
+    expect(existsSync(join(outDir, "llms.txt"))).toBe(true);
+    expect(read(join(outDir, "llms.txt"))).toBe(read(publicLlms));
+    expect(existsSync(join(root, "dist/cli.js"))).toBe(cliBefore);
+    expect(existsSync(join(root, "dist/mcp-server.js"))).toBe(mcpBefore);
   });
 
-  it("keeps llms.txt at dist root for the GitHub Pages /control-playground/ subpath", () => {
-    execFileSync("npx", ["vite", "build"], {
+  it("keeps llms.txt at the Pages outDir root for the /control-playground/ subpath", () => {
+    const outDir = makeOutDir();
+    execFileSync("npx", ["vite", "build", "--outDir", outDir, "--emptyOutDir"], {
       cwd: root,
       stdio: "pipe",
       env: { ...process.env, GITHUB_PAGES: "true" },
     });
-    expect(existsSync(join(root, "dist/llms.txt"))).toBe(true);
-    expect(read(join(root, "dist/llms.txt"))).toBe(read(publicLlms));
-    const html = read(join(root, "dist/index.html"));
+    expect(existsSync(join(outDir, "llms.txt"))).toBe(true);
+    expect(read(join(outDir, "llms.txt"))).toBe(read(publicLlms));
+    const html = read(join(outDir, "index.html"));
     expect(html).toContain("/control-playground/");
     expect(html).not.toMatch(/src="\/assets\//);
   });

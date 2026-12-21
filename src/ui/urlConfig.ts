@@ -123,7 +123,10 @@ export function parseConfig(search: string): PlaygroundConfig {
   const summary = p.get("summary");
   if (summary) cfg.summary = summary;
   const twr = p.get("twr");
-  if (twr) cfg.twr = Number(twr);
+  if (twr) {
+    const parsedTwr = Number(twr);
+    if (Number.isFinite(parsedTwr)) cfg.twr = parsedTwr;
+  }
   const cg = p.get("cg");
   if (cg) cfg.cg = cg;
   const worst = p.get("worst");

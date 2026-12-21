@@ -58,6 +58,8 @@ Issue #8 AI-discoverability package and Replay Design Digest on `cursor/ai-disco
 - [x] README agent quickstart with copy-paste MCP / CLI setup
 - [x] `?mode=replay` Design Digest banner with verdict, thrust margin, CG status, worst gust/fault, and takeaway
 - [x] Tests for `llms.txt` build output, MCP metadata, and digest rendering
+- [x] `npm test` builds `llms.txt` into a temp outDir and leaves `dist/cli.js` / `dist/mcp-server.js` intact
+- [x] `llms.txt` and README document PR #9 `export` / `export_handoff` flags
 
 ## GitHub Pages checklist
 
@@ -67,7 +69,7 @@ Issue #8 AI-discoverability package and Replay Design Digest on `cursor/ai-disco
 
 ## Verification
 
-- Issue #8 branch: `npm run typecheck`, `npm run lint`, `npm test` (99/99), `npm run build`, and the GitHub Pages subpath build (`GITHUB_PAGES=true`) passed. `dist/llms.txt` is emitted and served at `/control-playground/llms.txt` on preview.
+- Issue #8 branch: `npm run typecheck`, `npm run lint`, `npm test` (101/101), `npm run build`, and the GitHub Pages subpath build (`GITHUB_PAGES=true`) passed. `dist/llms.txt` is emitted and served at `/control-playground/llms.txt` on preview. After `npm run build:cli`, `npm test` leaves `dist/cli.js` and `dist/mcp-server.js` in place.
 - `?mode=replay` Design Digest shows Pass/Warn/Fail, thrust margin, CG status, worst gust/fault, and a 1–2 line takeaway on desktop and mobile.
 - `npm run typecheck`, `npm run lint`, `npm test` (87/87), and `npm run build` passed on the Pages branch.
 - Pages production build (`GITHUB_PAGES=true`) emits `/control-playground/assets/...` URLs in `dist/index.html`. Local `npm run build` still emits `/assets/...`.

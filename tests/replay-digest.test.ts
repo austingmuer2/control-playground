@@ -60,7 +60,25 @@ describe("replay Design Digest", () => {
     expect(digest.thrustMargin).toMatch(/2\.48/);
     expect(digest.cgStatus.toLowerCase()).toMatch(/quadrotor|n\/a|no wing/);
     expect(digest.worstCase.length).toBeGreaterThan(3);
+    expect(digest.worstCase).not.toBe(digest.takeaway);
     expect(digest.takeaway).toMatch(/motor-out|survivability/i);
+  });
+
+  it("ignores a non-numeric twr query value instead of rendering NaN", () => {
+    const cfg = parseConfig("?mode=replay&verdict=warn&layout=quadrotor&twr=abc&summary=thin+hover+margin");
+    expect(cfg.twr).toBeUndefined();
+    const digest = buildDesignDigest(cfg);
+    expect(digest.thrustMargin).not.toMatch(/NaN/i);
+    expect(digest.thrustMargin).toMatch(/hover T\/W/);
+  });
+
+  it("does not repeat the takeaway as the worst-case fallback when worst is omitted", () => {
+    const digest = buildDesignDigest(
+      parseConfig("?mode=replay&verdict=warn&layout=quadrotor&twr=2.476&summary=quadrotor+verdict+warn%3A+Single-motor-out+survivability."),
+    );
+    expect(digest.takeaway).toMatch(/Single-motor-out survivability/);
+    expect(digest.worstCase).not.toBe(digest.takeaway);
+    expect(digest.worstCase.toLowerCase()).toMatch(/not encoded|gust|fault/);
   });
 
   it("renders a non-scrolling digest HTML summary with verdict, margins, and takeaway", () => {

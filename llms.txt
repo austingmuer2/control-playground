@@ -70,7 +70,17 @@ npx control-playground compare rev-a.step rev-b.step --spec-a specA.json --spec-
 
 MCP: `compare_revisions` with `{ "pathA": "rev-a.step", "pathB": "rev-b.step" }`
 
-4. **export** — emit ArduPilot `.param` stubs and Gazebo SDF inertial/propulsion snippets for SITL handoff. This is the project workflow step after a validated verdict. Use the `export` CLI command and matching MCP export tool when they are present on the checked-out revision.
+4. **export** — emit ArduPilot `.param` stubs and Gazebo SDF inertial/propulsion snippets for SITL handoff after a validated verdict.
+
+```bash
+npx control-playground export --cad path/to/airframe.step --spec spec.json --format all --out sitl-handoff
+npx control-playground export --analysis cad.json --format ardupilot-params --out sitl-handoff
+npx control-playground export --design design.json --format gazebo-sdf --out sitl-handoff
+```
+
+`--format` is `ardupilot-params`, `gazebo-sdf`, or `all`. Provide one of `--cad`, `--analysis`, or `--design`. `--out` writes `ardupilot.param`, `ardupilot.json`, and/or `gazebo.sdf`.
+
+MCP: `export_handoff` with `{ "format": "all", "cad": "path/to/airframe.step", "specPath": "spec.json", "outDir": "sitl-handoff" }`. You can also pass `design` or `analysis` objects instead of `cad`.
 
 Then generate the human replay link:
 
@@ -89,6 +99,7 @@ MCP: `get_replay_url`
 | `find_failure_envelope` | you need breaking-point ceilings | gust / payload / sag / motor-loss limits |
 | `suggest_design_changes` | you need the verdict to report | pass/warn/fail, ranked chokepoints, quantified fixes |
 | `compare_revisions` | two CAD revisions exist | deterministic metric diff plus improved/regressed/unchanged |
+| `export_handoff` | the verdict is ready for SITL | ArduPilot `.param` / Gazebo SDF snippets, or a validation failure |
 | `get_replay_url` | a human must review the result | `?mode=replay` URL with Design Digest fields |
 
 ## Example JSON input (`spec.json`)
